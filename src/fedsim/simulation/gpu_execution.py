@@ -239,6 +239,17 @@ def train_vmap_batch(
     return updated_params_list, mean_losses
 
 
+def _configure_cuda_backend() -> None:
+    """Enable fast cuDNN kernel autotuning and TF32 matmul/conv on CUDA workers."""
+    cudnn = getattr(torch.backends, "cudnn", None)
+    if cudnn is not None:
+        cudnn.benchmark = True
+        cudnn.allow_tf32 = True
+    cuda_backends = getattr(torch.backends, "cuda", None)
+    if cuda_backends is not None:
+        cuda_backends.matmul.allow_tf32 = True
+
+
 @ray.remote(num_cpus=1)
 class GpuExecutionWorker:
     """Execute logical clients on a single dedicated GPU process with vmap batching."""
@@ -248,9 +259,7 @@ class GpuExecutionWorker:
         self._contexts: dict[str, Any] = {}
         self._device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
         if self._device.type == "cuda":
-            torch.backends.cudnn.benchmark = True
-            torch.backends.cudnn.allow_tf32 = True
-            torch.backends.cuda.matmul.allow_tf32 = True
+            _configure_cuda_backend()
         self._model = Net().to(self._device)
         self._vmap_fn = _build_vmap_step(self._model)
         self._max_batch_clients = (
