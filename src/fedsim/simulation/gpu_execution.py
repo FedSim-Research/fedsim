@@ -16,7 +16,7 @@ from torch.func import functional_call, grad_and_value, vmap
 
 from fedsim.clients.actor import VirtualClient, estimate_fit_duration
 from fedsim.clients.handle import ClientHandle
-from fedsim.learning import Net, TensorBatchLoader
+from fedsim.learning import Net, TensorBatchLoader, random_permutation
 
 GPU_POOL_NAME = "fedsim-gpu-execution-v1"
 _pool_lock = threading.Lock()
@@ -157,13 +157,7 @@ def train_vmap_batch(
         gen_k = generators[k]
         steps_k: list[torch.Tensor] = []
         for _ in range(epochs_list[k]):
-            if gen_k is None:
-                seed = int(torch.empty((), dtype=torch.int64).random_().item())
-                local_gen = torch.Generator()
-                local_gen.manual_seed(seed)
-                perm = torch.randperm(n_k, generator=local_gen)
-            else:
-                perm = torch.randperm(n_k, generator=gen_k)
+            perm = random_permutation(n_k, gen_k)
             for start in range(0, n_k, batch_size):
                 steps_k.append(perm[start : start + batch_size])
         client_steps.append(steps_k)
@@ -241,9 +235,7 @@ def train_vmap_batch(
     losses_cpu = running_losses.detach().cpu().tolist()
     mean_losses = [losses_cpu[k] / total_examples[k] for k in range(k_count)]
     param_arrays_cpu = [stacked_params[name].detach().cpu().numpy() for name in param_names]
-    updated_params_list = [
-        [array[k].copy() for array in param_arrays_cpu] for k in range(k_count)
-    ]
+    updated_params_list = [[array[k].copy() for array in param_arrays_cpu] for k in range(k_count)]
     return updated_params_list, mean_losses
 
 

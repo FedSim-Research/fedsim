@@ -9,7 +9,7 @@ from fedsim.clients.training import TrainingClient
 def test_invalid_parameters_leave_the_model_unchanged(change):
     client = TrainingClient(0, 1, seed=42)
     before = {name: value.clone() for name, value in client.net.state_dict().items()}
-    incoming = [value.numpy().copy() + 1 for value in before.values()]
+    incoming = [value.cpu().numpy().copy() + 1 for value in before.values()]
     if change == "missing":
         incoming.pop()
     elif change == "extra":

@@ -308,6 +308,20 @@ class TensorSplit:
         return item
 
 
+def random_permutation(count: int, generator: torch.Generator | None = None) -> torch.Tensor:
+    """Match PyTorch DataLoader(shuffle=True, generator=...) order and generator state."""
+    if generator is None:
+        seed = int(torch.empty((), dtype=torch.int64).random_().item())
+        perm_gen = torch.Generator()
+        perm_gen.manual_seed(seed)
+        return torch.randperm(count, generator=perm_gen)
+    # Match _BaseDataLoaderIter._base_seed + RandomSampler.__iter__ exact RNG advancement.
+    torch.empty((), dtype=torch.int64).random_(generator=generator)
+    perm = torch.randperm(count, generator=generator)
+    torch.randperm(count, generator=generator)
+    return perm
+
+
 class TensorBatchLoader:
     """Drop-in DataLoader replacement over pre-materialized tensors."""
 
@@ -344,13 +358,7 @@ class TensorBatchLoader:
         label_key = self.dataset.label_key
         extras = self.dataset.extras
         if self.shuffle:
-            if self.generator is None:
-                seed = int(torch.empty((), dtype=torch.int64).random_().item())
-                gen = torch.Generator()
-                gen.manual_seed(seed)
-            else:
-                gen = self.generator
-            perm = torch.randperm(count, generator=gen)
+            perm = random_permutation(count, self.generator)
             perm_dev = perm.to(images.device) if images.device.type != "cpu" else perm
             for start in range(0, count, self.batch_size):
                 idx = perm_dev[start : start + self.batch_size]
@@ -437,9 +445,7 @@ def load_data(
         generator = torch.Generator()
         generator.manual_seed(int(seed))
 
-    trainloader = TensorBatchLoader(
-        train_split, batch_size=32, shuffle=True, generator=generator
-    )
+    trainloader = TensorBatchLoader(train_split, batch_size=32, shuffle=True, generator=generator)
     testloader = TensorBatchLoader(test_split, batch_size=32, shuffle=False)
 
     return trainloader, testloader
