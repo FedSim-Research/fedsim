@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 
+import numpy as np
 import ray
 import torch
 import torch.nn as nn
@@ -16,7 +17,6 @@ from datasets import DatasetDict
 from filelock import FileLock
 from flwr_datasets import FederatedDataset
 from flwr_datasets.partitioner import IidPartitioner, PathologicalPartitioner
-from torch.utils.data import DataLoader
 from torchvision.transforms import Compose, Lambda, Normalize, Resize, ToTensor
 
 from fedsim.settings import dataset_cache_dir
@@ -43,7 +43,8 @@ class Net(nn.Module):
 
         self.pool = nn.MaxPool2d(2, 2)
 
-        # Adaptive pool ensures that if a dataset is  slightly off-size, it is forced to 4x4 before the Linear layers.
+        # Adaptive pool ensures that if a dataset is slightly off-size,
+        # it is forced to 4x4 before the Linear layers.
         self.adaptive_pool = nn.AdaptiveAvgPool2d((4, 4))
 
         self.fc1 = nn.Linear(128 * 4 * 4, 256, device="meta")
@@ -95,7 +96,8 @@ class Net(nn.Module):
         if x.shape[-2:] != (4, 4):
             x = self.adaptive_pool(x)
 
-        x = x.view(-1, 128 * 4 * 4)
+        # reshape is zero-copy when contiguous and safe for batched tensors under vmap.
+        x = x.reshape(-1, 128 * 4 * 4)
 
         x = F.relu(self.fc1(x))
         return self.fc2(x)
@@ -259,6 +261,154 @@ def apply_transforms(batch):
     return batch
 
 
+def _pil_images_to_tensor(images) -> torch.Tensor:
+    """Convert PIL images using a fast vectorized path when already 32x32 RGB."""
+    image_list = list(images)
+    if image_list and all(
+        getattr(img, "size", None) == (32, 32) and getattr(img, "mode", None) == "RGB"
+        for img in image_list
+    ):
+        array = np.stack([np.asarray(img, dtype=np.uint8) for img in image_list], axis=0)
+        tensor = torch.from_numpy(array).permute(0, 3, 1, 2).contiguous().to(torch.float32)
+        tensor.div_(255.0).sub_(0.5).div_(0.5)
+        return tensor
+    return torch.stack([generic_transforms(img) for img in image_list])
+
+
+class TensorSplit:
+    """Contiguous pre-transformed tensor dataset for zero-PIL training and evaluation."""
+
+    def __init__(
+        self,
+        images: torch.Tensor,
+        labels: torch.Tensor,
+        label_key: str = "label",
+        extras: dict | None = None,
+    ):
+        self.images = images
+        self.labels = labels
+        self.label_key = label_key
+        self.extras = extras or {}
+
+    def to(self, device: torch.device | str) -> "TensorSplit":
+        target = torch.device(device)
+        if self.images.device != target:
+            self.images = self.images.to(target, non_blocking=target.type == "cuda")
+        if self.labels.device != target:
+            self.labels = self.labels.to(target, non_blocking=target.type == "cuda")
+        return self
+
+    def __len__(self) -> int:
+        return int(self.labels.shape[0])
+
+    def __getitem__(self, index):
+        item = {"img": self.images[index], self.label_key: self.labels[index]}
+        for key, values in self.extras.items():
+            item[key] = values[index]
+        return item
+
+
+class TensorBatchLoader:
+    """Drop-in DataLoader replacement over pre-materialized tensors."""
+
+    def __init__(
+        self,
+        dataset: TensorSplit,
+        batch_size: int = 32,
+        shuffle: bool = False,
+        generator: torch.Generator | None = None,
+    ):
+        self.dataset = dataset
+        self.batch_size = batch_size
+        self.shuffle = shuffle
+        self.generator = generator
+
+    def __len__(self) -> int:
+        count = len(self.dataset)
+        return (count + self.batch_size - 1) // self.batch_size if count else 0
+
+    def with_batch_size(self, batch_size: int) -> "TensorBatchLoader":
+        return TensorBatchLoader(
+            self.dataset,
+            batch_size=batch_size,
+            shuffle=self.shuffle,
+            generator=self.generator,
+        )
+
+    def __iter__(self):
+        count = len(self.dataset)
+        if count == 0:
+            return
+        images = self.dataset.images
+        labels = self.dataset.labels
+        label_key = self.dataset.label_key
+        extras = self.dataset.extras
+        if self.shuffle:
+            if self.generator is None:
+                seed = int(torch.empty((), dtype=torch.int64).random_().item())
+                gen = torch.Generator()
+                gen.manual_seed(seed)
+            else:
+                gen = self.generator
+            perm = torch.randperm(count, generator=gen)
+            perm_dev = perm.to(images.device) if images.device.type != "cpu" else perm
+            for start in range(0, count, self.batch_size):
+                idx = perm_dev[start : start + self.batch_size]
+                batch = {
+                    "img": images.index_select(0, idx),
+                    label_key: labels.index_select(0, idx),
+                }
+                if extras:
+                    cpu_idx = perm[start : start + self.batch_size]
+                    idx_list = None
+                    for key, values in extras.items():
+                        if isinstance(values, torch.Tensor):
+                            batch[key] = values.index_select(0, cpu_idx)
+                        else:
+                            if idx_list is None:
+                                idx_list = cpu_idx.tolist()
+                            batch[key] = [values[i] for i in idx_list]
+                yield batch
+        else:
+            for start in range(0, count, self.batch_size):
+                end = start + self.batch_size
+                batch = {"img": images[start:end], label_key: labels[start:end]}
+                if extras:
+                    for key, values in extras.items():
+                        batch[key] = values[start:end]
+                yield batch
+
+
+def materialize_hf_split(split) -> TensorSplit:
+    """Materialize a deterministic HuggingFace image split once into contiguous tensors."""
+    columns = list(split.column_names)
+    img_key = "img" if "img" in columns else "image"
+    label_key = "label" if "label" in columns else "labels"
+    count = len(split)
+    if count == 0:
+        images = torch.empty((0, 3, 32, 32), dtype=torch.float32)
+        labels = torch.empty((0,), dtype=torch.long)
+        extras = {
+            col: torch.empty((0,), dtype=torch.long)
+            for col in columns
+            if col not in (img_key, label_key)
+        }
+        return TensorSplit(images=images, labels=labels, label_key=label_key, extras=extras)
+
+    images = _pil_images_to_tensor(split[img_key])
+    labels = torch.tensor(split[label_key], dtype=torch.long)
+    extras = {}
+    for col in columns:
+        if col in (img_key, label_key):
+            continue
+        values = split[col]
+        try:
+            extras[col] = torch.tensor(values)
+        except (TypeError, ValueError):
+            extras[col] = list(values)
+    return TensorSplit(images=images, labels=labels, label_key=label_key, extras=extras)
+
+
 def load_data(
     partition_id: int,
     num_partitions: int,
@@ -268,7 +418,7 @@ def load_data(
     partition_seed: int | None = None,
     dataset_provider=None,
 ):
-    """Load one shared partition; seed controls only the training-loader shuffle."""
+    """Load one shared partition as pre-materialized tensors; seed controls shuffle only."""
     if partition_id < 0 or partition_id >= num_partitions:
         raise ValueError(
             f"partition_id={partition_id} out of range for num_partitions={num_partitions}"
@@ -279,73 +429,93 @@ def load_data(
         provider = get_dataset_provider(dataset_id, num_partitions, partition_seed)
     partition_train_test = ray.get(provider.get_partition.remote(partition_id))
 
-    partition_train_test = partition_train_test.with_transform(apply_transforms)
+    train_split = materialize_hf_split(partition_train_test["train"])
+    test_split = materialize_hf_split(partition_train_test["test"])
 
     generator = None
     if seed is not None:
         generator = torch.Generator()
         generator.manual_seed(int(seed))
 
-    trainloader = DataLoader(
-        partition_train_test["train"], batch_size=32, shuffle=True, generator=generator
+    trainloader = TensorBatchLoader(
+        train_split, batch_size=32, shuffle=True, generator=generator
     )
-    testloader = DataLoader(partition_train_test["test"], batch_size=32)
+    testloader = TensorBatchLoader(test_split, batch_size=32, shuffle=False)
 
     return trainloader, testloader
 
 
 def train(net, trainloader, epochs, lr, device, strategy_name="standard"):
     """Train and return mean loss per example processed across all epochs."""
-    net.to(device)
-    criterion = torch.nn.CrossEntropyLoss().to(device)
+    target_device = torch.device(device)
+    first_param = next(net.parameters(), None)
+    if first_param is None or first_param.device != target_device:
+        net.to(target_device)
+    criterion = torch.nn.CrossEntropyLoss().to(target_device)
     optimizer = torch.optim.SGD(net.parameters(), lr=lr, momentum=0.9, weight_decay=1e-4)
 
     strategy = get_client_strategy(strategy_name)
 
     net.train()
-    running_loss = 0.0
+    running_loss = torch.zeros((), dtype=torch.float64, device=target_device)
     processed_examples = 0
+    non_blocking = target_device.type == "cuda"
     for _ in range(epochs):
         for batch in trainloader:
-            images = batch["img"].to(device)
+            images = batch["img"]
+            if images.device != target_device:
+                images = images.to(target_device, non_blocking=non_blocking)
             # Handle standard datasets where labels might be under "label" or "labels"
             label_key = "label" if "label" in batch else "labels"
-            labels = batch[label_key].to(device)
+            labels = batch[label_key]
+            if labels.device != target_device:
+                labels = labels.to(target_device, non_blocking=non_blocking)
 
-            optimizer.zero_grad()
+            optimizer.zero_grad(set_to_none=True)
 
             loss = strategy.compute_loss(net, images, labels, criterion)
             loss.backward()
             optimizer.step()
 
-            running_loss += loss.item() * len(labels)
-            processed_examples += len(labels)
+            batch_len = int(labels.shape[0])
+            running_loss += loss.detach().to(torch.float64) * batch_len
+            processed_examples += batch_len
 
     if not processed_examples:
         raise ValueError("training_requires_examples")
-    return running_loss / processed_examples
+    return float(running_loss.item()) / processed_examples
 
 
 def test(net, testloader, device):
     """Validate the model on the test set."""
-    net.to(device)
+    target_device = torch.device(device)
+    first_param = next(net.parameters(), None)
+    if first_param is None or first_param.device != target_device:
+        net.to(target_device)
     net.eval()
     criterion = torch.nn.CrossEntropyLoss()
-    correct, loss = 0, 0.0
+    correct = torch.zeros((), dtype=torch.int64, device=target_device)
+    loss_sum = torch.zeros((), dtype=torch.float64, device=target_device)
     num_examples = 0
-    with torch.no_grad():
+    non_blocking = target_device.type == "cuda"
+    with torch.inference_mode():
         for batch in testloader:
-            images = batch["img"].to(device)
+            images = batch["img"]
+            if images.device != target_device:
+                images = images.to(target_device, non_blocking=non_blocking)
             label_key = "label" if "label" in batch else "labels"
-            labels = batch[label_key].to(device)
+            labels = batch[label_key]
+            if labels.device != target_device:
+                labels = labels.to(target_device, non_blocking=non_blocking)
 
             outputs = net(images)
-            loss += criterion(outputs, labels).item() * len(labels)
-            correct += (torch.max(outputs.data, 1)[1] == labels).sum().item()
-            num_examples += len(labels)
+            batch_len = int(labels.shape[0])
+            loss_sum += criterion(outputs, labels).to(torch.float64) * batch_len
+            correct += (outputs.argmax(dim=1) == labels).sum()
+            num_examples += batch_len
 
     if not num_examples:
         raise ValueError("evaluation_requires_examples")
-    accuracy = correct / num_examples
-    loss = loss / num_examples
+    accuracy = float(correct.item()) / num_examples
+    loss = float(loss_sum.item()) / num_examples
     return loss, accuracy

@@ -1,11 +1,11 @@
-from collections import OrderedDict
 from typing import Any, Dict
 
+import numpy as np
 import ray
 import torch
 
 from fedsim.evaluation import load_evaluation_data, summarize_server_evaluations
-from fedsim.learning import Net, test
+from fedsim.learning import Net, TensorBatchLoader, test
 from fedsim.services.evaluation_point_store import persist_periodic_evaluation
 from fedsim.telemetry.logging import setup_telemetry_logger
 
@@ -44,12 +44,26 @@ class PeriodicEvaluator:
         # Initialize model
         self.model = Net().to(self.device)
 
-        self.test_loader = load_evaluation_data(self.dataset_id, batch_size=64)
+        self.test_loader = load_evaluation_data(self.dataset_id, batch_size=512)
+        if self.device.type == "cuda" and isinstance(self.test_loader, TensorBatchLoader):
+            self.test_loader.dataset.to(self.device)
 
         try:
             self.self_ref = ray.get_runtime_context().current_actor
         except Exception:
             self.self_ref = None
+
+    def _load_parameters(self, parameters):
+        current = list(self.model.state_dict().items())
+        if len(parameters) != len(current):
+            raise ValueError("evaluator_parameter_count_mismatch")
+        non_blocking = self.device.type == "cuda"
+        with torch.no_grad():
+            for (_, target), value in zip(current, parameters, strict=True):
+                array = np.asarray(value)
+                if not array.flags.writeable:
+                    array = array.copy()
+                target.copy_(torch.from_numpy(array), non_blocking=non_blocking)
 
     def start(self):
         """Kicks off the first evaluation at T=0."""
@@ -66,14 +80,7 @@ class PeriodicEvaluator:
         snapshots = ray.get([actor.get_evaluation_snapshot.remote() for actor in targets.values()])
         per_server = {}
         for server_id, snapshot in zip(targets, snapshots, strict=True):
-            keys = self.model.state_dict().keys()
-            state = OrderedDict(
-                {
-                    key: torch.tensor(value)
-                    for key, value in zip(keys, snapshot["parameters"], strict=True)
-                }
-            )
-            self.model.load_state_dict(state, strict=True)
+            self._load_parameters(snapshot["parameters"])
             avg_loss, accuracy = test(self.model, self.test_loader, self.device)
             metrics = snapshot["metrics"]
             per_server[server_id] = {

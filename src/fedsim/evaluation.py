@@ -2,11 +2,19 @@
 
 from typing import Any
 
+import numpy as np
 import torch
 from torch.utils.data import DataLoader
 from torchvision.datasets import CIFAR10, MNIST
 
-from fedsim.learning import DEFAULT_DATASET_ID, Net, generic_transforms, test
+from fedsim.learning import (
+    DEFAULT_DATASET_ID,
+    Net,
+    TensorBatchLoader,
+    TensorSplit,
+    generic_transforms,
+    test,
+)
 from fedsim.settings import evaluation_data_dir
 
 
@@ -25,7 +33,41 @@ class DataLoaderAdapter:
         return len(self.loader)
 
 
-def load_evaluation_data(dataset_id: str, batch_size: int = 64) -> DataLoaderAdapter:
+def _materialize_torchvision_dataset(dataset) -> TensorSplit:
+    """Materialize an evaluation dataset once into contiguous tensors."""
+    if (
+        isinstance(CIFAR10, type)
+        and isinstance(dataset, CIFAR10)
+        and isinstance(getattr(dataset, "data", None), np.ndarray)
+        and dataset.data.ndim == 4
+        and dataset.data.shape[1:] == (32, 32, 3)
+        and dataset.data.dtype == np.uint8
+    ):
+        images = torch.from_numpy(dataset.data).permute(0, 3, 1, 2).contiguous().to(torch.float32)
+        images.div_(255.0).sub_(0.5).div_(0.5)
+        labels = torch.tensor(dataset.targets, dtype=torch.long)
+        return TensorSplit(images=images, labels=labels, label_key="label")
+
+    if len(dataset) == 0:
+        return TensorSplit(
+            images=torch.empty((0, 3, 32, 32), dtype=torch.float32),
+            labels=torch.empty((0,), dtype=torch.long),
+            label_key="label",
+        )
+
+    image_chunks = []
+    label_chunks = []
+    for images, labels in DataLoader(dataset, batch_size=256, shuffle=False):
+        image_chunks.append(images)
+        label_chunks.append(labels)
+    return TensorSplit(
+        images=torch.cat(image_chunks, dim=0),
+        labels=torch.cat(label_chunks, dim=0),
+        label_key="label",
+    )
+
+
+def load_evaluation_data(dataset_id: str, batch_size: int = 64) -> TensorBatchLoader:
     datasets = {"uoft-cs/cifar10": CIFAR10, "ylecun/mnist": MNIST}
     if dataset_id not in datasets:
         raise ValueError(f"Unsupported evaluation dataset: {dataset_id}")
@@ -35,14 +77,19 @@ def load_evaluation_data(dataset_id: str, batch_size: int = 64) -> DataLoaderAda
         download=True,
         transform=generic_transforms,
     )
-    return DataLoaderAdapter(DataLoader(dataset, batch_size=batch_size, shuffle=False))
+    return TensorBatchLoader(
+        _materialize_torchvision_dataset(dataset), batch_size=batch_size, shuffle=False
+    )
 
 
 def evaluate_model(filename: str, dataset_id: str = DEFAULT_DATASET_ID) -> dict[str, float]:
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model = Net().to(device)
     model.load_state_dict(torch.load(filename, map_location=device, weights_only=True), strict=True)
-    loss, accuracy = test(model, load_evaluation_data(dataset_id, batch_size=32), device)
+    loader = load_evaluation_data(dataset_id, batch_size=32)
+    if device.type == "cuda" and isinstance(loader, TensorBatchLoader):
+        loader.dataset.to(device)
+    loss, accuracy = test(model, loader, device)
     return {"accuracy": float(accuracy), "avg_loss": float(loss)}
 
 
@@ -69,6 +116,8 @@ def evaluate_models(
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model = Net().to(device)
     loader = load_evaluation_data(dataset_id, batch_size=32)
+    if device.type == "cuda" and isinstance(loader, TensorBatchLoader):
+        loader.dataset.to(device)
     per_server = {}
     for server_id, filename in filenames.items():
         model.load_state_dict(

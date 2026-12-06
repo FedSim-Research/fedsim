@@ -1,11 +1,10 @@
-from collections import OrderedDict
 from typing import List
 
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from fedsim.learning import Net, load_data, test, train
+from fedsim.learning import Net, TensorBatchLoader, load_data, test, train
 
 
 class TrainingClient:
@@ -41,23 +40,33 @@ class TrainingClient:
                 partition_seed=self.partition_seed,
                 dataset_provider=self.dataset_provider,
             )
+            if self.device.type == "cuda":
+                if isinstance(self.trainloader, TensorBatchLoader):
+                    self.trainloader.dataset.to(self.device)
+                if isinstance(self.testloader, TensorBatchLoader):
+                    self.testloader.dataset.to(self.device)
 
     def get_parameters(self) -> List[np.ndarray]:
         state_dict = self.net.state_dict()
-        return [val.cpu().numpy() for _, val in state_dict.items()]
+        return [val.detach().cpu().numpy() for _, val in state_dict.items()]
 
     def set_parameters(self, parameters: List[np.ndarray]):
-        current = self.net.state_dict()
+        current = list(self.net.state_dict().items())
         if len(parameters) != len(current):
             raise ValueError("client_parameter_count_mismatch")
-        state_dict = OrderedDict()
-        for (name, target), value in zip(current.items(), parameters, strict=True):
-            tensor = torch.tensor(value)
-            if tensor.shape != target.shape:
+        tensors = []
+        for (name, target), value in zip(current, parameters, strict=True):
+            array = np.asarray(value)
+            if array.shape != tuple(target.shape):
                 raise ValueError(f"client_parameter_shape_mismatch: {name}")
-            state_dict[name] = tensor
+            if not array.flags.writeable:
+                array = array.copy()
+            tensors.append(torch.from_numpy(array))
         # Validate every shape before copying any values into the shared model.
-        self.net.load_state_dict(state_dict, strict=True)
+        non_blocking = self.device.type == "cuda"
+        with torch.no_grad():
+            for (_, target), tensor in zip(current, tensors, strict=True):
+                target.copy_(tensor, non_blocking=non_blocking)
 
     def fit(self, parameters: List[np.ndarray], config: dict) -> dict:
         self._ensure_data_loaded()
@@ -71,12 +80,15 @@ class TrainingClient:
 
         trainloader = self.trainloader
         if trainloader.batch_size != batch_size:
-            trainloader = DataLoader(
-                trainloader.dataset,
-                batch_size=batch_size,
-                shuffle=True,
-                generator=trainloader.generator,
-            )
+            if isinstance(trainloader, TensorBatchLoader):
+                trainloader = trainloader.with_batch_size(batch_size)
+            else:
+                trainloader = DataLoader(
+                    trainloader.dataset,
+                    batch_size=batch_size,
+                    shuffle=True,
+                    generator=trainloader.generator,
+                )
 
         loss = train(self.net, trainloader, epochs, lr, self.device)
 
