@@ -21,7 +21,7 @@ from fedsim.learning import Net, TensorBatchLoader, random_permutation
 GPU_POOL_NAME = "fedsim-gpu-execution-v1"
 _pool_lock = threading.Lock()
 _STARTUP_TIMEOUT = 30
-_DEFAULT_GPU_BATCH_SIZE = 64
+_DEFAULT_GPU_BATCH_SIZE = 16
 _logger = logging.getLogger(__name__)
 
 
@@ -247,6 +247,10 @@ class GpuExecutionWorker:
         self._clients: dict[tuple[str, str], VirtualClient] = {}
         self._contexts: dict[str, Any] = {}
         self._device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        if self._device.type == "cuda":
+            torch.backends.cudnn.benchmark = True
+            torch.backends.cudnn.allow_tf32 = True
+            torch.backends.cuda.matmul.allow_tf32 = True
         self._model = Net().to(self._device)
         self._vmap_fn = _build_vmap_step(self._model)
         self._max_batch_clients = (
