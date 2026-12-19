@@ -5,34 +5,23 @@
 [![Python 3.12–3.14](https://img.shields.io/badge/python-3.12%E2%80%933.14-blue.svg)](docs/development.md)
 [![Preprint](https://img.shields.io/badge/Preprint-10.5281%2Fzenodo.24502689-blue)](https://doi.org/10.5281/zenodo.24502689)
 
-**Topology-aware simulation of geo-distributed federated learning.**
+FedSim simulates **federated learning across geographically distributed servers**.
+Draw a network, assign clients to servers and compare hierarchical training
+(HierFL) with asynchronous training inspired by
+[Spyker](https://doi.org/10.1145/3652892.3700778). PyTorch trains the models.
+The simulator calculates how long computation and communication take in
+virtual time.
 
-FedSim lets you draw a multi-server federated-learning deployment as a graph,
-run it with real PyTorch training, and trace every result back to the
-configuration and update rules that produced it. It includes a hierarchical
-engine (HierFL) and a Spyker-inspired asynchronous multi-server engine.
+[Get started](#quick-start) · [Research result](#key-result) ·
+[Preprint](https://doi.org/10.5281/zenodo.24502689) ·
+[Experiment data](https://doi.org/10.5281/zenodo.24245352) ·
+[Documentation](#documentation)
 
 ![FedSim graph editor with a coordinator, two edge servers and two client groups of 100 clients each, with editable bandwidth, latency and loss settings.](docs/assets/topology-editor.png)
 
-## Features
-
-- **Topology editor:** servers, client groups and per-link bandwidth, latency,
-  jitter and packet loss, validated before a run starts.
-- **Explicit update rules:** hierarchical aggregation, asynchronous blending
-  with configurable staleness weighting and learning-rate feedback.
-- **Virtual time, real training:** simulated compute and network delays on Ray,
-  with a fixed worker pool and functional probes covering 2,000 hierarchical
-  and 1,000 asynchronous clients.
-- **CPU and GPU execution:** both engines support CPU workers and
-  [batched GPU training](docs/operations.md#nvidia-gpus). The
-  [Colab notebook](notebooks/colab_gpu_benchmark.ipynb) compares execution
-  modes on CIFAR-10.
-- **Reproducible runs:** immutable run definitions, per-server checkpoints,
-  update traces, CSV export, and Grafana dashboards.
-
 ## Quick start
 
-Requires Docker with Docker Compose v2.
+Install Docker with Compose v2. The default configuration runs on CPU.
 
 ```bash
 git clone https://github.com/FedSim-Research/fedsim.git
@@ -40,22 +29,41 @@ cd fedsim
 docker compose up -d --build
 ```
 
-Open **[localhost:8088](http://localhost:8088)**. The
-[Getting started guide](docs/getting-started.md) walks through a first
-simulation and lists all everyday commands.
+Open **[localhost:8088](http://localhost:8088)** and load a preset in the
+Graph Editor. Adjust client placement, bandwidth and link delays, then
+start a [first simulation](docs/getting-started.md#run-a-first-simulation).
+Export metrics and logs from the dashboard. FedSim saves the
+[run definition and model checkpoints](docs/operations.md#runtime-state)
+under `var/`.
+
+Both engines support [batched GPU training](docs/operations.md#nvidia-gpus).
+The [Colab notebook](notebooks/colab_gpu_benchmark.ipynb) compares CPU and
+GPU execution on CIFAR-10. It checks the number and order of updates before
+reporting relative runtimes.
 
 ## Key result
 
-With 140 of 200 clients on one server, normalizing staleness by each server's
-client count raises mean asynchronous CIFAR-10 accuracy from 33.9% to 59.0% (five
-seeds, gain at every seed). This places it 4.8 points above HierFL at equal
-virtual time and 3.5 points below at equal delivered client updates.
+**The comparison with HierFL depends on when training stops.** In the
+[archived CIFAR-10 study](https://doi.org/10.5281/zenodo.24245352), we assigned
+140 of 200 clients to one server and 20 to each of the other three. All
+clients sampled the same data distribution and used identical link settings.
+An update becomes stale as the server accepts other updates while a client
+trains. Dividing the number of intervening updates by the server's client count
+raised mean test accuracy across the four servers from **33.86% to 58.96%**
+at a fixed server learning rate. All five seeds improved.
+
+After 300 virtual seconds the asynchronous models averaged **4.75 percentage
+points above HierFL**. HierFL needed 520 virtual seconds to receive the same
+73,400 client updates. At that point it led by **3.47 percentage points**.
 
 <p align="center">
   <img src="docs/assets/staleness-placement.png" width="440" alt="Test accuracy over virtual time for balanced and concentrated placement: relative staleness clearly above reciprocal staleness, and above HierFL at 300 seconds under concentrated placement.">
 </p>
 
-See the [paper and artifacts](#paper-and-citation) for methods, limitations and data.
+The [preprint](https://doi.org/10.5281/zenodo.24502689) also reports functional
+tests with up to 2,000 hierarchical and 1,000 asynchronous clients. These
+counts describe the tested configurations. Memory use depends on the
+workload and available resources.
 
 ## Documentation
 
@@ -75,12 +83,15 @@ See the [paper and artifacts](#paper-and-citation) for methods, limitations and 
 | Preprint | [10.5281/zenodo.24502689](https://doi.org/10.5281/zenodo.24502689) |
 | Experiment artifacts | [10.5281/zenodo.24245352](https://doi.org/10.5281/zenodo.24245352) |
 
-The artifact deposit contains the source snapshots, configurations, traces,
-checkpoints and analysis scripts behind every reported result. This repository
-holds the maintained simulator.
+To reproduce the published figures, start with `00_README.md` in the
+artifact deposit. It describes the archived source snapshots, configurations,
+traces, checkpoints and analysis scripts. The maintained simulator includes
+changes made after the study, including GPU batching and scheduler lookahead.
 
-To cite the software, use [CITATION.cff](CITATION.cff) or GitHub's
-*Cite this repository* button, and record the commit you used.
+Use [CITATION.cff](CITATION.cff) for author information and the preferred
+paper citation. For new experiments, also record the simulator commit,
+execution settings and hardware as described in the
+[reproducibility guide](docs/reproducibility.md#recording-new-experiments).
 
 ## License
 

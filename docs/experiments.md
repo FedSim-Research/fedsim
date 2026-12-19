@@ -2,8 +2,8 @@
 
 The supplied configurations prepare measurements of the corrected implementation on
 one machine. They ask how changing client placement and network conditions affect the two engines under
-the same virtual time limit, data seed and local training settings. It does not
-reproduce the historical large experiments or establish protocol fidelity.
+the same virtual time limit, data seed and local training settings. To reproduce
+the published figures, use the [archived experiments](https://doi.org/10.5281/zenodo.24245352).
 
 ## Design
 
@@ -23,7 +23,7 @@ reproduce the historical large experiments or establish protocol fidelity.
 | Link bandwidth | 100 Mbps upload and download at every node |
 | Client links / server links | 10 ms / 100 ms latency |
 | Timing noise / jitter / loss | Zero |
-| GPU budget | Zero; CPU training and evaluation |
+| GPU budget | Zero for CPU training and periodic evaluation with the default backend |
 
 HierFL adds its coordinator; Spyker connects all peers. Both supplied profiles
 explicitly record all Spyker algorithm parameters. They retain the engine defaults

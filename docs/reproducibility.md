@@ -126,8 +126,8 @@ uses parent ordering to control event ties when comparing modes.
 ## Data assignments
 
 Logical clients retain private loader and shuffle state inside their worker.
-CPU workers reuse one CNN because each call loads complete incoming parameters and recreates
-the optimizer. They also resolve an execution context once per worker,
+CPU workers reuse one CNN because each call loads complete incoming parameters
+and recreates the optimizer. They also resolve an execution context once per worker,
 avoiding a separate copy of the complete client registry for every client.
 Tests compare interleaved clients against independent client instances using
 actual SGD, exact weight equality, noisy timing and loader-generator states.
