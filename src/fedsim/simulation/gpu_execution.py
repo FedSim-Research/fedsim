@@ -287,6 +287,7 @@ class GpuExecutionWorker:
                 handle.client_config,
                 self._contexts[handle.execution_id],
                 model=self._model,
+                device=self._device,
             )
             self._clients[key] = client
         return self._clients[key]

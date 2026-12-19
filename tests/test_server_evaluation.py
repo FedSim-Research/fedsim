@@ -158,7 +158,7 @@ def test_periodic_evaluation_persists_server_details_and_schedules_once(
     monkeypatch.setattr(periodic, "load_evaluation_data", loader)
     monkeypatch.setattr(periodic, "setup_telemetry_logger", lambda run_id: Mock())
     monkeypatch.setattr(periodic.ray, "get", lambda refs: refs)
-    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: multi_server)
     run_id = f"periodic-server-details-{multi_server}"
     actor = local_actor(
         periodic.PeriodicEvaluator,
@@ -170,6 +170,7 @@ def test_periodic_evaluation_persists_server_details_and_schedules_once(
         5,
         target_servers=targets if multi_server else None,
     )
+    assert actor.device.type == "cpu"
     events = actor.evaluate({"trigger_time": 10})
     assert len(events) == 1
     assert events[0][0] == 5 and events[0][3]["trigger_time"] == 15

@@ -59,6 +59,8 @@ class CpuExecutionWorker:
                     actor.client_config,
                     self._contexts[actor.execution_id],
                     model=self._model,
+                    # CUDA can remain visible even when Ray reserves zero GPUs.
+                    device="cpu",
                 )
                 self._model = client.inner_client.net
                 self._clients[key] = client

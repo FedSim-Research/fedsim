@@ -60,7 +60,13 @@ class VirtualClient:
     """State of one logical client, owned by a single execution worker."""
 
     def __init__(
-        self, client_id: str, client_config: dict, context: SimulationContext, *, model=None
+        self,
+        client_id: str,
+        client_config: dict,
+        context: SimulationContext,
+        *,
+        model=None,
+        device: str | torch.device | None = None,
     ):
         self.client_id = client_id
         self.random_streams = RandomStreams(client_config.get("seed"), "client")
@@ -76,6 +82,7 @@ class VirtualClient:
             partition_seed=context.seed,
             dataset_provider=context.dataset_provider,
             model=model,
+            device=device,
         )
         self.current_virtual_time = 0.0
 

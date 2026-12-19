@@ -42,6 +42,18 @@ def make_handle(context, partition=0):
     )
 
 
+def test_cpu_worker_keeps_clients_on_cpu_when_cuda_is_visible(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(ray, "get", lambda context: context)
+    monkeypatch.setattr(VirtualClient, "handle_event", lambda client, payload: client.inner_client)
+    worker = CpuExecutionWorker.__ray_metadata__.modified_class()
+    context = make_context(42)
+    for partition in range(2):
+        client = worker.call(make_handle(context, partition), "handle_event", ({},), {})
+        assert client.device.type == "cpu"
+        assert next(client.net.parameters()).device.type == "cpu"
+
+
 def test_interleaved_worker_clients_match_independent_clients_exactly(monkeypatch):
     """Actual SGD, loader-generator advancement and noisy timing survive reuse."""
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)

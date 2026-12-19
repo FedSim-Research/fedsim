@@ -22,6 +22,7 @@ class PeriodicEvaluator:
         evaluation_interval: float,
         dataset: str = "uoft-cs/cifar10",
         target_servers: dict[str, Any] | None = None,
+        device: str = "cpu",
     ):
         if target_servers is not None and not target_servers:
             raise ValueError("evaluation_requires_servers")
@@ -37,8 +38,8 @@ class PeriodicEvaluator:
 
         self.logger = setup_telemetry_logger(self.run_id)
 
-        # Determine device
-        self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        # Follow the engine's reservation even on hosts that expose CUDA to CPU actors.
+        self.device = torch.device(device)
         print(f"[{self.architecture} Evaluator] Initializing on {self.device}...")
 
         # Initialize model

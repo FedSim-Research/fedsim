@@ -305,6 +305,7 @@ class SpykerSimulation:
                 orchestrator_ref=self.orchestrator,
                 evaluation_interval=self.eval_interval,
                 dataset=self.dataset_id,
+                device="cuda:0" if self._evaluator_actor_options.get("num_gpus") else "cpu",
                 target_servers=self.spyker_actors_map,
             )
 

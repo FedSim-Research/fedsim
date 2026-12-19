@@ -18,13 +18,16 @@ class TrainingClient:
         partition_seed: int | None = None,
         dataset_provider=None,
         model: Net | None = None,
+        device: str | torch.device | None = None,
     ):
         self.partition_id = partition_id
         self.num_partitions = num_partitions
         self.seed = seed
         self.partition_seed = partition_seed
         self.dataset_provider = dataset_provider
-        self.device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+        if device is None:
+            device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        self.device = torch.device(device)
         self.dataset_id = dataset_id
         # A serialized worker can reuse its model: every fit/evaluate loads all
         # incoming parameters, and fit creates a fresh optimizer on every call.
