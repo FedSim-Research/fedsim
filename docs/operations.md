@@ -61,7 +61,7 @@ without an archive return HTTP 404 for this export.
 
 ## CPU capacity
 
-Simulation startup requires at least one free logical Ray CPU. Both engines
+The CPU backend requires at least one free logical Ray CPU at startup. Both engines
 share a pool sized to the whole CPUs available at its creation; for example,
 2.5 free CPUs allow two concurrent training or periodic evaluation callbacks.
 Coordination actors do not reserve these CPUs. A reused pool keeps its original
@@ -108,8 +108,29 @@ docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
 docker compose -f compose.yaml -f compose.gpu.yaml down
 ```
 
-The overlay selects the CUDA image for both Python services. GPU resource budgets
-are selected per run. Current training clients run on CPU; evaluation can use a GPU.
+The overlay selects the CUDA image for both Python services. With the default
+backend, a positive **GPU budget** requests GPU training and periodic evaluation
+in either engine. A missing or zero budget selects CPU workers. FedSim caps the
+budget at the free GPU capacity reported by Ray and falls back to CPU workers
+if the effective budget is at most 0.001.
+
+The shared GPU worker reserves one logical CPU and up to half a GPU. Each
+active periodic evaluator can reserve up to 0.1 GPU. These fractions control
+Ray scheduling. Client tensors remain in device memory, so monitor VRAM as
+the number of clients increases. When running CPU and GPU workers concurrently,
+set `FEDSIM_CPU_WORKERS` low enough to leave one CPU free for the GPU worker.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `FEDSIM_EXECUTION_BACKEND` | `auto` | `cpu` forces CPU workers. `gpu` requires GPU capacity and uses the available capacity if no positive budget is supplied. |
+| `FEDSIM_LOOKAHEAD` | `on` | Set to `off` to wait for each batch of simultaneous events before advancing virtual time. |
+| `FEDSIM_GPU_BATCH_SIZE` | `16` | Maximum clients per vectorized training step. Lower this positive integer if batches exhaust VRAM. |
+| `FEDSIM_GPU_COMPILE` | `off` | Set to `on` to request PyTorch compilation of the vectorized training step. |
+
+Set the backend selector on the driver and the other variables on Ray workers
+before startup. In Compose, use the `environment` sections of `backend` and
+`ray`, respectively. Final checkpoint scoring runs separately and selects
+CUDA when it is available to the scoring process.
 
 ## Dependency updates
 

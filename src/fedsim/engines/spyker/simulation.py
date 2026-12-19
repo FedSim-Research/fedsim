@@ -10,8 +10,7 @@ from fedsim.learning import DEFAULT_LOCAL_HOLDOUT, Net, get_dataset_provider
 from fedsim.runtime import ensure_ray_initialized
 from fedsim.simulation.compute_model import require_aggregation_throughput
 from fedsim.simulation.context import SimulationContext, set_global_context
-from fedsim.simulation.cpu_execution import get_cpu_execution_pool
-from fedsim.simulation.gpu_execution import execution_backend_mode, get_gpu_execution_pool
+from fedsim.simulation.execution import select_execution_pool
 from fedsim.simulation.orchestrator import SimulationOrchestrator
 from fedsim.simulation.spyker_config import FullConfiguration
 from fedsim.specs.client_spec import ClientSpec
@@ -50,53 +49,11 @@ class SpykerSimulation:
         self.orchestrator = None
         self._cpu_pool = None
         self.spyker_actors_map: Dict[str, Any] = {}
-        self._server_actor_options: dict[str, float] = {}
         self._evaluator_actor_options: dict[str, float] = {}
         self.run_id = "unknown_run"
         self.graph_id = -1
         self.eval_interval = 0.0
         self.evaluator_actor = None
-
-    def _select_execution_pool(self):
-        """Route positive GPU budgets to the shared GPU training worker and GPU evaluator."""
-        mode = execution_backend_mode()
-        wants_gpu = mode == "gpu" or (
-            mode == "auto" and self.gpu_budget is not None and float(self.gpu_budget) > 0.0
-        )
-        if not wants_gpu:
-            self._server_actor_options = {}
-            self._evaluator_actor_options = {}
-            return get_cpu_execution_pool()
-
-        available_gpu = float(ray.available_resources().get("GPU", 0.0))
-        if available_gpu <= 1e-3:
-            if mode == "gpu":
-                raise ValueError(
-                    "fedsim_requires_available_gpu: GPU backend requested but no GPU is available"
-                )
-            print(
-                "Spyker GPU budget requested but effective cluster GPU capacity is near zero; "
-                "falling back to CPU execution pool."
-            )
-            self._server_actor_options = {}
-            self._evaluator_actor_options = {}
-            return get_cpu_execution_pool()
-
-        requested_gpu = available_gpu if self.gpu_budget is None else float(self.gpu_budget)
-        if requested_gpu > available_gpu + 1e-9:
-            print(
-                f"Spyker GPU budget exceeds available resources; capping budget "
-                f"from {requested_gpu} to {available_gpu}."
-            )
-            requested_gpu = available_gpu
-        # Spyker servers blend weights in NumPy and do not need CUDA contexts.
-        self._server_actor_options = {}
-        self._evaluator_actor_options = {"num_gpus": min(0.1, max(0.05, requested_gpu * 0.2))}
-        print(
-            f"Using shared GPU execution pool (Spyker): budget={requested_gpu}, "
-            f"evaluator_gpus={self._evaluator_actor_options['num_gpus']}"
-        )
-        return get_gpu_execution_pool(gpu_budget=requested_gpu)
 
     def set_configurations(
         self,
@@ -227,7 +184,7 @@ class SpykerSimulation:
         print(f"Spawning {len(self.server_ids)} Spyker Servers...")
 
         for s_id in self.server_ids:
-            actor = SpykerServer.options(**self._server_actor_options).remote(
+            actor = SpykerServer.remote(
                 server_id=s_id, config=self.config, context=self.context, run_id=self.run_id
             )
             self.spyker_actors_map[s_id] = actor
@@ -292,7 +249,7 @@ class SpykerSimulation:
                 raise ValueError("spyker_requires_fully_connected_servers")
         ensure_ray_initialized()
 
-        self._cpu_pool = self._select_execution_pool()
+        self._cpu_pool, self._evaluator_actor_options = select_execution_pool(self.gpu_budget)
         self.orchestrator = SimulationOrchestrator.remote(
             cpu_pool=self._cpu_pool, event_order=self.config.simulation.event_order
         )

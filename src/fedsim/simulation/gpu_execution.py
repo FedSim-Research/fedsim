@@ -489,7 +489,7 @@ def get_gpu_execution_pool(gpu_budget: float | None = None):
                 ) from None
             # Reserve at most half of one GPU so periodic evaluators can co-locate on 1-GPU hosts.
             requested = available_gpu if gpu_budget is None else min(available_gpu, gpu_budget)
-            worker_gpus = min(0.5, max(0.05, requested * 0.5))
+            worker_gpus = min(0.5, requested * 0.5)
             pool = GpuExecutionPool.options(name=GPU_POOL_NAME, get_if_exists=True).remote(
                 worker_gpus
             )

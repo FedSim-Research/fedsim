@@ -249,8 +249,8 @@ export class HelpDialog {
       label: 'GPU budget',
       key: 'gpu_budget',
       appliesTo: ['Hierarchical', 'Spyker'],
-      description: 'Ray GPU resources reserved for server actors.',
-      effect: 'Server model evaluation can use CUDA. Client training runs on CPU; zero selects CPU-only execution.',
+      description: 'Ray GPU resources for client training and periodic evaluation.',
+      effect: 'By default, a positive budget requests a shared GPU worker. FedSim falls back to CPU workers if Ray reports insufficient GPU capacity.',
       format: 'Decimal number, minimum 0',
       note: 'Budgets are Ray resource fractions. Both mode may scale them down to available GPU capacity.',
     },
@@ -361,7 +361,7 @@ export class HelpDialog {
     'Edges are imported symmetrically by the backend, so one edge defines the link behavior in both directions between the two connected nodes.',
     'Packet loss fields use fractions, not percentages. 0.01 means 1 percent, not 0.01 percent.',
     'Packet loss reduces effective throughput; individual packets and retransmission timeouts are not simulated.',
-    'GPU budget set to 0 means CPU-only execution.',
+    'With the default backend, a GPU budget of 0 keeps training and periodic evaluation on the CPU.',
     'In Hierarchical mode a client type is required, and in Spyker mode there must be no Super Server.',
   ];
 

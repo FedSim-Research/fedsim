@@ -23,6 +23,10 @@ engine (HierFL) and a Spyker-inspired asynchronous multi-server engine.
 - **Virtual time, real training:** simulated compute and network delays on Ray,
   with a fixed worker pool and functional probes covering 2,000 hierarchical
   and 1,000 asynchronous clients.
+- **CPU and GPU execution:** both engines support CPU workers and
+  [batched GPU training](docs/operations.md#nvidia-gpus). The
+  [Colab notebook](notebooks/colab_gpu_benchmark.ipynb) compares execution
+  modes on CIFAR-10.
 - **Reproducible runs:** immutable run definitions, per-server checkpoints,
   update traces, CSV export, and Grafana dashboards.
 

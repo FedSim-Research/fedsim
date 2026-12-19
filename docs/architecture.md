@@ -159,9 +159,25 @@ the controller's final evaluation run outside this pool. Idle clients retain
 training state inside their worker. CPU reservations last for the pool's
 lifetime; shutting down its owning Ray job releases the pool.
 
-Changing execution concurrency can change callback completion order and thus
-event tie-breaking. Virtual delay formulas are unchanged; bitwise equivalence
-with previous runs is not guaranteed.
+## GPU execution and lookahead
+
+With a [GPU budget](operations.md#nvidia-gpus), both engines can share one
+GPU worker per Ray namespace. It keeps client tensors on the device and groups
+compatible fits by mini-batch size. PyTorch's `vmap` applies independent
+updates to the stacked client models. A single fit uses the regular training
+path. Server aggregation still runs on the CPU.
+
+Lookahead is enabled by default on both backends. After a client's first fit,
+the scheduler knows its training set size and the model size. It uses the
+same delay formulas and, for seeded clients, a copy of the timing streams to
+schedule later updates before training finishes. CPU workers can start those
+fits immediately. The GPU worker can batch fits from different virtual
+start times. Before delivering an update, the scheduler waits for its actual
+weights. Fits whose updates fall beyond the current time limit can be deferred
+until the simulation advances further.
+
+Concurrency can change which callback completes first when events tie.
+Use `event_order="parent"` for a stable tie-breaking rule when comparing modes.
 
 ## Training settings and virtual time
 
@@ -170,10 +186,8 @@ For 32x32 inputs, the CNN's three spatial pooling stages already produce a
 the operation is an identity for values and gradients. Other feature sizes
 still use adaptive pooling. This also avoids an unnecessary CUDA backward
 operation that rejects strict deterministic execution in the tested CUDA-12.6
-environment. It is not a guarantee of CPU/GPU numerical equality or of
-deterministic GPU training for other input sizes. The application continues
-to route client training through CPU workers; GPU server budgets do not change
-that contract.
+environment. Numerical results can still differ between CPU and GPU runs
+and across input sizes.
 
 Both engines initialize their shared model from the run seed with a private
 CPU PyTorch generator. Model construction uses meta tensors before allocating
@@ -189,8 +203,9 @@ initialization is defined.
 Server actors receive the run seed through their simulation context. Their
 network streams are scoped by server ID and destination ID. Logical clients use
 their existing per-client seed (run seed plus partition index), with separate
-streams for training duration, downloads, and uploads per server. Streams
-advance independently and remain owned by their client between callbacks. The
+streams for training duration, downloads, and uploads per server. Each
+client's streams advance independently. With lookahead enabled, the scheduler
+computes later delays on the client's behalf. The
 `fedsim-rng-v1` scheme derives 64-bit seeds from canonical JSON using SHA-256,
 independently of Python's randomized hash. Unseeded runs use private generators
 initialized from system entropy.
@@ -335,7 +350,9 @@ The existing model-weighting formula, integer monotonic model ages, and token
 circulation policy are retained. Peer aggregation remains asynchronous and
 can depend on arrival order. These protocol corrections do not establish full
 equivalence with the original Spyker implementation or validate its published results.
-The default scheduler assigns tie-breaking sequence IDs when callbacks complete.
+By default, the scheduler assigns tie-breaking sequence IDs as callbacks
+complete. With lookahead it assigns the ID for a predicted client update
+when the fit is dispatched.
 The optional `parent` ordering waits for the dispatched frontier and inserts
 children by parent sequence instead. This mode is available in the API and run
 dialog; its replay checks and limits are described in the reproducibility guide.

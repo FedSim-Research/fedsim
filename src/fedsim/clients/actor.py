@@ -57,7 +57,7 @@ def estimate_fit_duration(
 
 
 class VirtualClient:
-    """State of one logical client, owned by a serialized CPU worker."""
+    """State of one logical client, owned by a single execution worker."""
 
     def __init__(
         self, client_id: str, client_config: dict, context: SimulationContext, *, model=None
@@ -67,7 +67,7 @@ class VirtualClient:
         self.context = context
         torch.set_num_threads(1)
 
-        # Loaders and their generators stay local to the owning CPU worker.
+        # Loaders and their generators stay local to the owning worker.
         self.inner_client = TrainingClient(
             partition_id=client_config["dataset_partition_id"],
             num_partitions=client_config["total_partitions"],

@@ -10,8 +10,7 @@ from fedsim.learning import DEFAULT_LOCAL_HOLDOUT, Net, get_dataset_provider
 from fedsim.runtime import ensure_ray_initialized
 from fedsim.simulation.compute_model import require_aggregation_throughput
 from fedsim.simulation.context import SimulationContext, set_global_context
-from fedsim.simulation.cpu_execution import get_cpu_execution_pool
-from fedsim.simulation.gpu_execution import execution_backend_mode, get_gpu_execution_pool
+from fedsim.simulation.execution import select_execution_pool
 from fedsim.simulation.orchestrator import SimulationOrchestrator
 from fedsim.specs.client_spec import ClientSpec
 from fedsim.specs.network_metrics import Network
@@ -69,7 +68,6 @@ class HierarchicalSimulation:
         self._cpu_pool = None
         self.super_actor = None
         self.edge_actors_map = {}
-        self._server_actor_options: dict[str, float] = {}
         self._evaluator_actor_options: dict[str, float] = {}
         self.evaluator_actor = None
         self.eval_interval = 0.0
@@ -86,47 +84,6 @@ class HierarchicalSimulation:
             self.eval_interval = max(0.0, float(eval_interval))
         else:
             self.eval_interval = 500
-
-    def _select_execution_pool(self):
-        """Route positive GPU budgets to the shared GPU training worker and GPU evaluator."""
-        mode = execution_backend_mode()
-        wants_gpu = mode == "gpu" or (
-            mode == "auto" and self.gpu_budget is not None and float(self.gpu_budget) > 0.0
-        )
-        if not wants_gpu:
-            self._server_actor_options = {}
-            self._evaluator_actor_options = {}
-            return get_cpu_execution_pool()
-
-        available_gpu = float(ray.available_resources().get("GPU", 0.0))
-        if available_gpu <= 1e-3:
-            if mode == "gpu":
-                raise ValueError(
-                    "fedsim_requires_available_gpu: GPU backend requested but no GPU is available"
-                )
-            print(
-                "HierFL GPU budget requested but effective cluster GPU capacity is near zero; "
-                "falling back to CPU execution pool."
-            )
-            self._server_actor_options = {}
-            self._evaluator_actor_options = {}
-            return get_cpu_execution_pool()
-
-        requested_gpu = available_gpu if self.gpu_budget is None else float(self.gpu_budget)
-        if requested_gpu > available_gpu + 1e-9:
-            print(
-                f"HierFL GPU budget exceeds available resources; capping budget "
-                f"from {requested_gpu} to {available_gpu}."
-            )
-            requested_gpu = available_gpu
-        # Coordination/edge servers aggregate in NumPy and do not need CUDA contexts.
-        self._server_actor_options = {}
-        self._evaluator_actor_options = {"num_gpus": min(0.1, max(0.05, requested_gpu * 0.2))}
-        print(
-            f"Using shared GPU execution pool (HierFL): budget={requested_gpu}, "
-            f"evaluator_gpus={self._evaluator_actor_options['num_gpus']}"
-        )
-        return get_gpu_execution_pool(gpu_budget=requested_gpu)
 
     def set_super_server(
         self,
@@ -216,7 +173,7 @@ class HierarchicalSimulation:
         initial_weights = [val.cpu().numpy() for _, val in dummy_model.state_dict().items()]
 
         print(f"Spawning Super Server ({self.super_id})...")
-        self.super_actor = SuperServer.options(**self._server_actor_options).remote(
+        self.super_actor = SuperServer.remote(
             server_id=self.super_id,
             initial_parameters=initial_weights,
             required_updates=len(self.edge_ids),
@@ -228,7 +185,7 @@ class HierarchicalSimulation:
 
         print("Spawning Edge Servers...")
         for eid in self.edge_ids:
-            edge_actor = EdgeServer.options(**self._server_actor_options).remote(
+            edge_actor = EdgeServer.remote(
                 server_id=eid,
                 super_server_id=self.super_id,
                 super_server_ref=self.super_actor,
@@ -270,7 +227,7 @@ class HierarchicalSimulation:
             raise ValueError("At least one edge server must be defined.")
         ensure_ray_initialized()
 
-        self._cpu_pool = self._select_execution_pool()
+        self._cpu_pool, self._evaluator_actor_options = select_execution_pool(self.gpu_budget)
         self.orchestrator = SimulationOrchestrator.remote(
             cpu_pool=self._cpu_pool, event_order=self.event_order
         )

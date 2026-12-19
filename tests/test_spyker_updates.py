@@ -11,7 +11,7 @@ from fedsim.strategies.server_strategies import SpykerDefaultAsyncStrategy
 
 @pytest.fixture
 def make_server(local_actor, monkeypatch):
-    def make(run_id=None, **spyker):
+    def make(run_id=None, *, dispatch_clients=False, **spyker):
         config = FullConfiguration()
         for key, value in spyker.items():
             setattr(config.spyker, key, value)
@@ -20,7 +20,8 @@ def make_server(local_actor, monkeypatch):
         server = local_actor(SpykerServer, "A", config, context, run_id=run_id)
         server.set_orchestrator("orchestrator")
         server.set_initial_weights([np.array([10.0])])
-        monkeypatch.setattr(server, "_schedule_client_task", lambda client_id: None)
+        if not dispatch_clients:
+            monkeypatch.setattr(server, "_schedule_client_task", lambda client_id: None)
         return server
 
     return make
@@ -110,10 +111,8 @@ def test_aggregate_delta():
     np.testing.assert_allclose(result[0], [2.0, 3.0])
 
 
-def test_delta_staleness_survives_overlapping_dispatch(make_server, monkeypatch):
-    server = make_server(staleness_mode="delta")
-    monkeypatch.undo()
-    monkeypatch.setattr(server.__class__, "_schedule_event", lambda *a, **k: None, raising=False)
+def test_delta_staleness_survives_overlapping_dispatch(make_server):
+    server = make_server(staleness_mode="delta", dispatch_clients=True)
     server.assigned_client_instances = {"c": object()}
     server.model_age = 1
     server._schedule_client_task("c")

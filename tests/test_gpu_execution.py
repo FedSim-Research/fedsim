@@ -19,7 +19,7 @@ from fedsim.learning import (
     apply_transforms,
     materialize_hf_split,
 )
-from fedsim.simulation import orchestrator
+from fedsim.simulation import execution, gpu_execution, orchestrator
 from fedsim.simulation.context import SimulationContext
 from fedsim.simulation.gpu_execution import (
     GpuExecutionWorker,
@@ -380,6 +380,52 @@ def test_orchestrator_lookahead_matches_baseline_and_batches_desynchronized_clie
     assert gpu_fits == la_fits
     # Batched GPU pool should execute multiple desynchronized clients per call_batch.
     assert any(size > 1 for size in gpu_batches[1:])
+
+
+@pytest.mark.parametrize(
+    "mode, requested, available, worker, evaluator",
+    [
+        ("auto", 1.0, 1.0, 0.5, 0.1),
+        ("auto", 0.04, 1.0, 0.02, 0.02),
+        ("auto", 1.0, 0.04, 0.02, 0.02),
+        ("gpu", 0.0, 0.5, 0.25, 0.1),
+    ],
+)
+def test_gpu_worker_and_evaluator_fit_the_budget(
+    monkeypatch, mode, requested, available, worker, evaluator
+):
+    monkeypatch.setenv("FEDSIM_EXECUTION_BACKEND", mode)
+    monkeypatch.setattr(ray, "available_resources", lambda: {"GPU": available})
+    monkeypatch.setattr(ray, "get_actor", Mock(side_effect=ValueError("missing")))
+    monkeypatch.setattr(ray, "get", Mock(return_value=1))
+    factory = Mock()
+    monkeypatch.setattr(gpu_execution.GpuExecutionPool, "options", factory)
+
+    pool, options = execution.select_execution_pool(requested)
+
+    factory.return_value.remote.assert_called_once_with(worker)
+    assert pool is factory.return_value.remote.return_value
+    assert options == {"num_gpus": evaluator}
+
+
+@pytest.mark.parametrize("mode, budget", [("auto", None), ("auto", 0.0), ("cpu", 1.0)])
+def test_cpu_selection_does_not_require_gpu_probe(monkeypatch, mode, budget):
+    monkeypatch.setenv("FEDSIM_EXECUTION_BACKEND", mode)
+    probe = Mock()
+    monkeypatch.setattr(ray, "available_resources", probe)
+    monkeypatch.setattr(execution, "get_cpu_execution_pool", lambda: "cpu")
+    assert execution.select_execution_pool(budget) == ("cpu", {})
+    probe.assert_not_called()
+
+
+def test_missing_gpu_only_allows_fallback_in_auto_mode(monkeypatch):
+    monkeypatch.setattr(ray, "available_resources", lambda: {})
+    monkeypatch.setattr(execution, "get_cpu_execution_pool", lambda: "cpu")
+    monkeypatch.setenv("FEDSIM_EXECUTION_BACKEND", "auto")
+    assert execution.select_execution_pool(1.0) == ("cpu", {})
+    monkeypatch.setenv("FEDSIM_EXECUTION_BACKEND", "gpu")
+    with pytest.raises(ValueError, match="fedsim_requires_available_gpu"):
+        execution.select_execution_pool(1.0)
 
 
 @pytest.mark.parametrize("value", ["invalid", "tpu", ""])

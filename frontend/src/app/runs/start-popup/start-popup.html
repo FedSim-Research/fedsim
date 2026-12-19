@@ -69,7 +69,7 @@
                       <p-inputNumber [(ngModel)]="hierflSettings.evalInterval" mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="6" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                     </label>
                     <label class="field">
-                      <span class="field-label">GPU budget <span class="help-dot" title="GPU resources for server evaluation. Client training uses CPU. 0 means CPU only.">?</span></span>
+                      <span class="field-label">GPU budget <span class="help-dot" title="By default, 0 selects the CPU. A positive budget requests GPU training and periodic evaluation when capacity is available.">?</span></span>
                       <p-inputNumber [(ngModel)]="hierflSettings.gpuBudget" mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="6" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                     </label>
                     <label class="field">
@@ -147,7 +147,7 @@
                       <p-inputNumber [(ngModel)]="spykerSettings.evalInterval" mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="6" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                     </label>
                     <label class="field">
-                      <span class="field-label">GPU budget <span class="help-dot" title="GPU resources for server evaluation. Client training uses CPU. 0 means CPU only.">?</span></span>
+                      <span class="field-label">GPU budget <span class="help-dot" title="By default, 0 selects the CPU. A positive budget requests GPU training and periodic evaluation when capacity is available.">?</span></span>
                       <p-inputNumber [(ngModel)]="spykerSettings.gpuBudget" mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="6" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                     </label>
                     <label class="field">

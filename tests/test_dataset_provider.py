@@ -208,7 +208,7 @@ def test_engines_create_provider_in_driver_and_pass_its_handle_in_context(
     provider = object()
     factory = Mock(return_value=provider)
     monkeypatch.setattr(module, "ensure_ray_initialized", lambda: None)
-    monkeypatch.setattr(module, "get_cpu_execution_pool", lambda: object())
+    monkeypatch.setattr(module, "select_execution_pool", lambda budget: (object(), {}))
     monkeypatch.setattr(module, "SimulationOrchestrator", Mock())
     monkeypatch.setattr(module, "get_dataset_provider", factory)
     monkeypatch.setattr(simulation, "_spawn_actors", lambda: None)

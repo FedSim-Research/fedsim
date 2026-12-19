@@ -114,11 +114,19 @@ noise, not the complete experiment. Callback completion order can still change
 event tie-breaking and asynchronous aggregation. Exact replay and future
 stochastic model or augmentation operations need separate controls and validation.
 
+## Execution settings
+
+Record the execution backend, effective GPU allocation, lookahead setting,
+GPU batch limit and compilation setting alongside the source revision.
+The GPU worker allows TF32 and can batch several clients in one operation.
+Compare weights and metrics with an explicit numerical tolerance across
+devices. The [benchmark notebook](../notebooks/colab_gpu_benchmark.ipynb)
+uses parent ordering to control event ties when comparing modes.
+
 ## Data assignments
 
-Logical clients retain private loader and RNG state inside a bounded set of
-CPU workers, rather than allocating a Ray process per client. Workers reuse
-one CNN because each call loads complete incoming parameters and recreates
+Logical clients retain private loader and shuffle state inside their worker.
+CPU workers reuse one CNN because each call loads complete incoming parameters and recreates
 the optimizer. They also resolve an execution context once per worker,
 avoiding a separate copy of the complete client registry for every client.
 Tests compare interleaved clients against independent client instances using

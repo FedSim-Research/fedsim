@@ -86,8 +86,10 @@ docker compose -f compose.yaml -f compose.gpu.yaml up -d --build
 docker compose -f compose.yaml -f compose.gpu.yaml down
 ```
 
-Client training runs on CPU; the GPU is used for evaluation. See
-[Operations](operations.md#nvidia-gpus) for driver requirements.
+Set **GPU budget** to `1` on a single-GPU machine to request GPU training and
+periodic evaluation. With the default settings, a zero budget or insufficient
+GPU capacity selects CPU workers. See [Operations](operations.md#nvidia-gpus)
+for driver requirements and execution settings.
 
 ## Local development
 
