@@ -14,7 +14,7 @@ export const appConfig: ApplicationConfig = {
     providePrimeNG({
       theme: {
         preset: Aura,
-        options: { darkModeSelector: 'body:not(.light-mode)' },
+        options: { darkModeSelector: '.dark-mode' },
       },
     }),
   ],

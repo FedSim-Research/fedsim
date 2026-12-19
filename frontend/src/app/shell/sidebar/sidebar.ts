@@ -1,4 +1,4 @@
-import { Component, HostListener, Output, inject, EventEmitter, ViewChild, ElementRef, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, Output, inject, EventEmitter, ViewChild, ElementRef, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { StartPopup } from '../../runs/start-popup/start-popup';
@@ -100,6 +100,7 @@ const DEFAULT_CLIENT_CONFIG: ClientConfig = {
   imports: [FormsModule, CommonModule, StartPopup, ResetButton, ViewGraphsDialog, HelpDialog, SidebarDashboardPanelComponent],
 })
 export class SidebarComponent implements OnInit, OnChanges {
+  private readonly cdr = inject(ChangeDetectorRef);
   public isOpen = true;
   public get isDarkMode(): boolean { return this.theme.isDark(); }
   public showSimulationpopup = false;
@@ -282,6 +283,7 @@ export class SidebarComponent implements OnInit, OnChanges {
       const hasGraph = graphs.some((graph) => graph.architecture === mode);
       if (!hasGraph) {
         this.showViewGraphsDialog = true;
+        this.cdr.markForCheck();
       }
     } catch {
       // Ignore loading errors for auto-open behavior.

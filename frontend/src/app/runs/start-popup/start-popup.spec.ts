@@ -89,6 +89,32 @@ describe('StartPopup', () => {
     expect(component.activeStep).toBe(2);
   });
 
+  it('keeps both forms open until their conditional fields contain valid values', () => {
+    const emitted = vi.fn();
+    component.run.subscribe(emitted);
+    component.selectMode('both');
+    component.nextStep();
+    component.hierflSettings.options['partitioning'] = 'label-skew';
+    component.nextFromHierfl();
+    expect(component.activeStep).toBe(2);
+    component.hierflSettings.options['labels_per_client'] = 0;
+    component.nextFromHierfl();
+    expect(component.activeStep).toBe(2);
+    component.hierflSettings.options['labels_per_client'] = 3;
+    component.hierflSettings.options['local_holdout'] = 0;
+    component.nextFromHierfl();
+    expect(component.activeStep).toBe(3);
+    component.spykerSettings.options['aggregation_delay'] = true;
+    component.onRun();
+    expect(emitted).not.toHaveBeenCalled();
+    component.spykerSettings.options['aggregation_bytes_per_second'] = 0;
+    component.onRun();
+    expect(emitted).not.toHaveBeenCalled();
+    component.spykerSettings.options['aggregation_bytes_per_second'] = 5000;
+    component.onRun();
+    expect(emitted).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores the invalid seed set of an architecture that does not run', () => {
     component.selectMode('spyker');
     component.updateSeedSet('hierfl', 'x');

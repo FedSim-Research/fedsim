@@ -22,11 +22,13 @@ interface RunOptionBase {
 export interface ChoiceOption extends RunOptionBase {
   kind: 'choice';
   choices: readonly string[];
+  choiceLabels?: Readonly<Record<string, string>>;
   defaultValue: string;
 }
 
 export interface NumberOption extends RunOptionBase {
   kind: 'number';
+  placeholder?: string;
   /** Inclusive lower bound unless `exclusiveMin` is set. */
   min: number;
   exclusiveMin?: boolean;
@@ -50,22 +52,25 @@ const DATA_OPTIONS: readonly RunOption[] = [
   {
     kind: 'choice', requestKey: 'event_order', label: 'Event ordering', section: 'simulation',
     target: 'simulation_settings', choices: ['completion', 'parent'], defaultValue: 'completion',
-    help: 'completion: children follow physical callback completion. parent: finish each dispatch frontier, then insert children by parent sequence. This experimental tie convention changes scheduling assumptions; fixed seeds alone do not guarantee replay across platforms.',
+    help: 'Completion order follows the workers as they finish. Parent order waits for the current batch and queues follow-up events in the original request order. Fixed seeds alone do not guarantee identical runs.',
   },
   {
     kind: 'choice', requestKey: 'partitioning', label: 'Data partitioning', section: 'simulation',
     target: 'simulation_settings', choices: ['iid', 'label-skew'], defaultValue: 'iid',
-    help: 'iid: shuffled equal shares; label-skew: each client holds only a few labels (non-IID).',
+    choiceLabels: { iid: 'IID', 'label-skew': 'Label skew' },
+    help: 'IID gives each client an equal share of shuffled data. Label skew limits the number of classes per client.',
   },
   {
     kind: 'number', requestKey: 'labels_per_client', label: 'Labels per client', section: 'simulation',
     target: 'simulation_settings', min: 1, integer: true, defaultValue: null,
-    help: 'Required for label-skew partitioning (Spyker paper: 2).',
+    placeholder: 'Only for label skew',
+    help: 'Choose how many distinct classes each client receives when using label skew.',
   },
   {
     kind: 'number', requestKey: 'local_holdout', label: 'Local holdout', section: 'simulation',
     target: 'simulation_settings', min: 0, maxExclusive: 1, defaultValue: null,
-    help: 'Share of each client partition kept out of training (backend default 0.2; 0 trains on all data).',
+    placeholder: 'Default 0.2 (20%)',
+    help: 'Fraction of each client’s data held out of training. Enter 0 to train on all examples.',
   },
 ];
 
@@ -76,13 +81,14 @@ export const RUN_OPTIONS: Readonly<Record<Architecture, readonly RunOption[]>> =
     {
       kind: 'number', requestKey: 'edge_rounds', label: 'Edge rounds', section: 'algorithm',
       target: 'simulation_settings', min: 1, integer: true, defaultValue: null,
-      help: 'HierFAVG kappa_2: edge aggregations per coordinator round (backend default 1).',
+      placeholder: 'Default 1',
+      help: 'Number of times each edge server aggregates client models per coordinator round.',
     },
     {
-      kind: 'flag', requestKey: 'aggregation_delay', label: 'Aggregation response delay', section: 'algorithm',
+      kind: 'flag', requestKey: 'aggregation_delay', label: 'Aggregation delay', section: 'algorithm',
       target: 'simulation_settings', defaultValue: false,
       help: 'Delay coordinator broadcasts only. Model state updates immediately; edge work and server queues are not modeled.',
-      warning: 'Supply aggregation throughput in bytes/s. Delay = input model bytes / throughput, plus runtime noise. Model state is immediately visible; server queues are not modeled.',
+      warning: 'Enter the measured throughput in bytes/s. The delay applies to the broadcast only. The model updates immediately.',
     },
     {
       kind: 'number', requestKey: 'aggregation_bytes_per_second', label: 'Aggregation throughput (bytes/s)', section: 'algorithm',
@@ -95,7 +101,7 @@ export const RUN_OPTIONS: Readonly<Record<Architecture, readonly RunOption[]>> =
     {
       kind: 'choice', requestKey: 'age_merge', label: 'Peer age merge', section: 'algorithm',
       target: 'spyker_config', choices: ['monotonic', 'weighted'], defaultValue: 'monotonic',
-      help: 'monotonic: rounded age that never decreases; weighted: real-valued age as in Alg. 2.',
+      help: 'Monotonic rounds the model age and prevents decreases. Weighted allows fractional ages and can lower the age after an exchange.',
     },
     {
       kind: 'flag', requestKey: 'sample_weighting', label: 'Sample weighting', section: 'algorithm',
@@ -103,9 +109,9 @@ export const RUN_OPTIONS: Readonly<Record<Architecture, readonly RunOption[]>> =
       help: 'Scale each client blend by its training-set size relative to the server mean.',
     },
     {
-      kind: 'flag', requestKey: 'age_announcements', label: 'Age announcements (RcvAge)', section: 'algorithm',
+      kind: 'flag', requestKey: 'age_announcements', label: 'Age announcements', section: 'algorithm',
       target: 'spyker_config', defaultValue: false,
-      help: 'Servers without the token announce threshold drift to the token holder.',
+      help: 'Servers without the token notify the token holder when a sync threshold is reached (RcvAge).',
     },
     {
       kind: 'flag', requestKey: 'fifo_links', label: 'FIFO server links', section: 'algorithm',
@@ -113,10 +119,10 @@ export const RUN_OPTIONS: Readonly<Record<Architecture, readonly RunOption[]>> =
       help: 'Deliver server-to-server messages in send order per link.',
     },
     {
-      kind: 'flag', requestKey: 'aggregation_delay', label: 'Aggregation response delay', section: 'algorithm',
+      kind: 'flag', requestKey: 'aggregation_delay', label: 'Aggregation delay', section: 'algorithm',
       target: 'spyker_config', defaultValue: false,
       help: 'Delay the next fit for the replying client. Model state updates immediately; no busy-server queue is modeled.',
-      warning: 'Supply aggregation throughput in bytes/s. Delay = input model bytes / throughput, plus runtime noise. Model state is immediately visible; server queues are not modeled.',
+      warning: 'Enter the measured throughput in bytes/s. The delay applies to the client’s next training task. The model updates immediately.',
     },
     {
       kind: 'number', requestKey: 'aggregation_bytes_per_second', label: 'Aggregation throughput (bytes/s)', section: 'algorithm',
@@ -126,7 +132,8 @@ export const RUN_OPTIONS: Readonly<Record<Architecture, readonly RunOption[]>> =
     {
       kind: 'number', requestKey: 'sync_timeout', label: 'Sync timeout (s)', section: 'algorithm',
       target: 'spyker_config', min: 0, exclusiveMin: true, defaultValue: null,
-      help: 'Virtual seconds after which an incomplete exchange round releases the token; empty waits.',
+      placeholder: 'No timeout',
+      help: 'How long to wait for an incomplete exchange before releasing the token, in simulated seconds.',
     },
   ],
 };
@@ -144,26 +151,34 @@ export function validateOption(option: RunOption, value: RunOptionValue): string
     case 'flag':
       return typeof value === 'boolean' ? null : `${option.label} must be true or false`;
     case 'number': {
-      const n = value as number;
-      const ok = typeof n === 'number' && Number.isFinite(n)
-        && (option.exclusiveMin ? n > option.min : n >= option.min)
-        && (option.maxExclusive === undefined || n < option.maxExclusive)
-        && (!option.integer || Number.isInteger(n));
-      return ok ? null : `${option.label} is out of range`;
+      if (typeof value !== 'number' || !Number.isFinite(value)) return `${option.label} must be a number`;
+      if (option.integer && !Number.isInteger(value)) return `${option.label} must be a whole number`;
+      if (option.exclusiveMin ? value <= option.min : value < option.min) {
+        return `${option.label} must be ${option.exclusiveMin ? 'greater than' : 'at least'} ${option.min}`;
+      }
+      if (option.maxExclusive !== undefined && value >= option.maxExclusive) {
+        return `${option.label} must be less than ${option.maxExclusive}`;
+      }
+      return null;
     }
   }
 }
 
-/** Cross-field rules that a single descriptor cannot express. */
+/** Keep the form hints and validation in sync when a related setting changes. */
+export function isOptionRequired(key: string, values: RunOptionValues): boolean {
+  return (key === 'labels_per_client' && values['partitioning'] === 'label-skew')
+    || (key === 'aggregation_bytes_per_second' && values['aggregation_delay'] === true);
+}
+
 export function validateOptionValues(architecture: Architecture, values: RunOptionValues): string[] {
   const errors = RUN_OPTIONS[architecture]
     .map((option) => validateOption(option, values[option.requestKey] ?? null))
     .filter((error): error is string => error !== null)
     .map((error) => `${architecture}: ${error}`);
-  if (values['partitioning'] === 'label-skew' && values['labels_per_client'] == null) {
+  if (isOptionRequired('labels_per_client', values) && values['labels_per_client'] == null) {
     errors.push(`${architecture}: label-skew partitioning requires labels per client`);
   }
-  if (values['aggregation_delay'] === true && values['aggregation_bytes_per_second'] == null) {
+  if (isOptionRequired('aggregation_bytes_per_second', values) && values['aggregation_bytes_per_second'] == null) {
     errors.push(`${architecture}: aggregation response delay requires aggregation throughput (bytes/s)`);
   }
   return errors;

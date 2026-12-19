@@ -90,10 +90,19 @@
   gap: 10px;
 }
 
-.section-hint {
+:host ::ng-deep .section-hint {
   margin: 0 0 12px 0;
   color: var(--text-muted);
   font-size: 0.92rem;
+}
+
+:host ::ng-deep .section-hint[role='note'] {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--warning);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: rgb(var(--fg-rgb) / 0.8);
 }
 
 .popup-actions {
@@ -236,13 +245,21 @@
   color: var(--text-muted);
 }
 
-.grid {
+/* The advanced fields live in a child component of this dialog. */
+:host ::ng-deep .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.field {
+.config-card > .grid > .field:last-child:nth-child(odd),
+:host ::ng-deep app-run-options-panel .field:last-child:nth-of-type(odd),
+:host ::ng-deep .grid .section-hint {
+  grid-column: 1 / -1;
+}
+
+:host ::ng-deep .field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -250,9 +267,17 @@
   color: rgb(var(--fg-rgb) / 0.75);
 }
 
-.field input,
-.field select {
+/* PrimeNG puts .p-inputnumber on the host itself. */
+:host ::ng-deep .field .p-inputnumber,
+:host ::ng-deep .field input,
+:host ::ng-deep .field select {
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+}
+
+:host ::ng-deep .field input:not([type='checkbox']),
+:host ::ng-deep .field select {
   border-radius: 10px;
   border: 1px solid rgb(var(--fg-rgb) / 0.16);
   background: var(--panel);
@@ -261,36 +286,20 @@
   font-size: 0.9rem;
 }
 
-/* PrimeNG input number styling */
-:host ::ng-deep .field p-inputNumber .p-inputnumber {
-  width: 100%;
+:host ::ng-deep .field .p-inputnumber:has(.p-inputnumber-clear-icon) input {
+  padding-right: 32px;
 }
 
-:host ::ng-deep .field p-inputNumber .p-inputnumber .p-inputnumber-input {
-  border-radius: 10px !important;
-  border: 1px solid rgb(var(--fg-rgb) / 0.16) !important;
-  background: var(--panel) !important;
-  color: var(--text) !important;
-  padding: 10px !important;
-  font-size: 0.9rem !important;
-  min-height: 42px;
-  box-sizing: border-box;
-}
-
-/* PrimeNG input text directive styling */
-:host ::ng-deep .field input.p-inputtext {
-  border-radius: 10px !important;
-  border: 1px solid rgb(var(--fg-rgb) / 0.16) !important;
-  background: var(--panel) !important;
-  color: var(--text) !important;
-  padding: 10px !important;
-  font-size: 0.9rem !important;
-}
-
-.field.checkbox {
+:host ::ng-deep .field.checkbox {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  cursor: pointer;
+}
+
+:host ::ng-deep app-run-options-panel .checkbox {
+  align-self: end;
+  min-height: 38px;
 }
 
 .field-checkbox-inline {
@@ -299,19 +308,23 @@
   justify-content: center;
 }
 
-.field.checkbox input[type='checkbox'] {
+:host ::ng-deep .field.checkbox input[type='checkbox'] {
+  flex-shrink: 0;
   width: 16px;
   height: 16px;
   margin: 0;
+  accent-color: var(--success);
+  cursor: pointer;
 }
 
-.field-label {
+:host ::ng-deep .field-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-.help-dot {
+:host ::ng-deep .help-dot {
+  flex-shrink: 0;
   width: 15px;
   height: 15px;
   border-radius: 999px;
@@ -347,7 +360,27 @@
   to { transform: scale(1); opacity: 1; }
 }
 
-.field-error {
-  color: var(--error);
+:host ::ng-deep .field-error {
+  color: var(--error-hover);
   font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.field input[aria-invalid='true'],
+:host ::ng-deep .field input.p-invalid {
+  border-color: var(--error);
+}
+
+@media (max-width: 510px) {
+  :host ::ng-deep .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .popup-card, .config-card {
+    padding: 10px;
+  }
+
+  .step-actions, .step-actions-right {
+    flex-wrap: wrap;
+  }
 }

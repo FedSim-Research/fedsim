@@ -2,7 +2,7 @@
   <div class="popup-card" (click)="$event.stopPropagation()" lang="en-US">
     <div class="popup-header">
       <h3>Start simulation</h3>
-      <button class="icon-btn-small" (click)="onClose()">✕</button>
+      <button class="icon-btn-small" aria-label="Close" (click)="onClose()">✕</button>
     </div>
 
     <div class="popup-body">
@@ -103,10 +103,10 @@
                     <input type="checkbox" [(ngModel)]="evaluateAfterRun" (ngModelChange)="onEvaluateAfterRunChanged($event)" />
                     <span class="field-label">Evaluate after run <span class="help-dot" title="Runs post-training evaluation and returns accuracy/loss.">?</span></span>
                   </label>
-                  <button class="nav-btn nav-btn--primary" (click)="onRun()">Start</button>
+                  <button class="nav-btn nav-btn--primary" [disabled]="stepIncomplete('hierfl')" (click)="onRun()">Start</button>
                 </div>
                 } @else {
-                <button class="nav-btn nav-btn--primary" [disabled]="!!seedSetError('hierfl')" (click)="nextFromHierfl()">Next</button>
+                <button class="nav-btn nav-btn--primary" [disabled]="stepIncomplete('hierfl')" (click)="nextFromHierfl()">Next</button>
                 }
               </div>
               } @else {
@@ -172,9 +172,10 @@
                   </div>
                   <div class="sim-settings-section sim-settings-section--separated">
                     <div class="sim-settings-subtitle">Algorithm</div>
-                    <button type="button" class="nav-btn" (click)="applyExperimentalPreset()">Experimental comparison preset</button>
+                    <button type="button" class="nav-btn" (click)="applyExperimentalPreset()"
+                            title="Use relative decay, delta updates and an automatic inter-server threshold.">Apply experimental preset</button>
                     @if (absoluteDecayRatio !== null && absoluteDecayRatio >= 1) {
-                      <p class="section-hint" role="note">The absolute decay penalty is at least as large as the base learning rate. Small update-count differences can push clients to the minimum rate. Validate a smaller beta or relative decay before interpreting learning quality.</p>
+                      <p class="section-hint" role="note">With this beta, a client just one update ahead of the average reaches the minimum learning rate. Consider a smaller beta or relative decay.</p>
                     }
                     <div class="grid">
                       <label class="field">
@@ -182,35 +183,35 @@
                         <p-inputNumber [(ngModel)]="spykerSettings.decayBeta" mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="6" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                       </label>
                       <label class="field">
-                        <span class="field-label">Decay mode <span class="help-dot" title="absolute: subtract beta per excess update from the base rate; relative: scale the base rate by (1 - beta per excess update).">?</span></span>
+                        <span class="field-label">Decay mode <span class="help-dot" title="For each update above the average, absolute decay subtracts beta. Relative decay subtracts beta times the base learning rate.">?</span></span>
                         <select [(ngModel)]="spykerSettings.decayMode" (ngModelChange)="onSettingsChanged()">
-                          <option value="absolute">absolute</option>
-                          <option value="relative">relative</option>
+                          <option value="absolute">Absolute</option>
+                          <option value="relative">Relative</option>
                         </select>
                       </label>
                       <label class="field">
-                        <span class="field-label">Staleness mode <span class="help-dot" title="reciprocal: eta/(1+drift), full-model blend; none: fixed eta; delta: reciprocal weight, but only the client's change is applied; relative: drift measured in waves of this server's clients.">?</span></span>
+                        <span class="field-label">Staleness mode <span class="help-dot" title="Reciprocal gives older updates less weight. Relative adjusts the age gap for the number of clients. Delta applies only the client’s change with reciprocal weighting. None uses a fixed weight.">?</span></span>
                         <select [(ngModel)]="spykerSettings.stalenessMode" (ngModelChange)="onSettingsChanged()">
-                          <option value="reciprocal">reciprocal</option>
-                          <option value="none">none</option>
-                          <option value="delta">delta</option>
-                          <option value="relative">relative</option>
+                          <option value="reciprocal">Reciprocal</option>
+                          <option value="none">None</option>
+                          <option value="delta">Delta</option>
+                          <option value="relative">Relative</option>
                         </select>
                       </label>
                       <label class="field">
                         <span class="field-label">Min learning rate <span class="help-dot" title="Minimum local SGD learning rate.">?</span></span>
                         <p-inputNumber [(ngModel)]="spykerSettings.minLearningRate" mode="decimal" [minFractionDigits]="0" [maxFractionDigits]="8" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                       </label>
-                      <label class="field">
-                        <span class="field-label">h_inter <span class="help-dot" title="Inter-server drift threshold to trigger synchronization.">?</span></span>
-                        <p-inputNumber [(ngModel)]="spykerSettings.hInter" [min]="1" [step]="1" [useGrouping]="false" [disabled]="spykerSettings.hInterAuto" (ngModelChange)="onSettingsChanged()" />
-                        <label class="field checkbox field-checkbox-inline">
+                      <div class="field">
+                        <label class="field-label" for="spyker-inter">Inter-server threshold <span class="help-dot" title="h_inter measures the age gap between the oldest and youngest server models.">?</span></label>
+                        <p-inputNumber inputId="spyker-inter" [(ngModel)]="spykerSettings.hInter" [min]="1" [step]="1" [useGrouping]="false" [disabled]="spykerSettings.hInterAuto" (ngModelChange)="onSettingsChanged()" />
+                        <label class="field checkbox" title="One fifth of the average client count per server, rounded to the nearest integer with a minimum of 1.">
                           <input type="checkbox" [(ngModel)]="spykerSettings.hInterAuto" (ngModelChange)="onSettingsChanged()" />
-                          <span>Auto (n_C / 5n)</span>
+                          <span>Set automatically</span>
                         </label>
-                      </label>
+                      </div>
                       <label class="field">
-                        <span class="field-label">h_intra <span class="help-dot" title="Intra-server drift threshold to trigger synchronization.">?</span></span>
+                        <span class="field-label">Local sync threshold <span class="help-dot" title="h_intra measures how far this server’s model age has advanced since the last exchange.">?</span></span>
                         <p-inputNumber [(ngModel)]="spykerSettings.hIntra" [min]="1" [step]="1" [useGrouping]="false" (ngModelChange)="onSettingsChanged()" />
                       </label>
                       <label class="field">
@@ -237,7 +238,7 @@
                     <input type="checkbox" [(ngModel)]="evaluateAfterRun" (ngModelChange)="onEvaluateAfterRunChanged($event)" />
                     <span class="field-label">Evaluate after run <span class="help-dot" title="Runs post-training evaluation and returns accuracy/loss.">?</span></span>
                   </label>
-                  <button class="nav-btn nav-btn--primary" (click)="onRun()">Start</button>
+                  <button class="nav-btn nav-btn--primary" [disabled]="stepIncomplete('spyker')" (click)="onRun()">Start</button>
                 </div>
               </div>
               } @else {

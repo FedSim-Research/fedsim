@@ -1,29 +1,37 @@
 <div class="grid">
   @for (option of visibleOptions; track option.requestKey) {
     <label class="field" [class.checkbox]="option.kind === 'flag'">
-      <span class="field-label">{{ option.label }} <span class="help-dot" [title]="option.help">?</span></span>
+      @if (option.kind === 'flag') {
+        <input type="checkbox" [ngModel]="values[option.requestKey]" (ngModelChange)="update(option.requestKey, $event)" />
+      }
+      <span class="field-label">{{ option.label }} <span class="help-dot" [title]="option.help" aria-hidden="true">?</span></span>
       @switch (option.kind) {
         @case ('choice') {
           <select [ngModel]="values[option.requestKey]" (ngModelChange)="update(option.requestKey, $event)">
-            @for (choice of $any(option).choices; track choice) {
-              <option [value]="choice">{{ choice }}</option>
+            @for (choice of option.choices; track choice) {
+              <option [value]="choice">{{ option.choiceLabels?.[choice] ?? (choice | titlecase) }}</option>
             }
           </select>
         }
-        @case ('flag') {
-          <input type="checkbox" [ngModel]="values[option.requestKey]" (ngModelChange)="update(option.requestKey, $event)" />
-        }
         @case ('number') {
+          @let required = isOptionRequired(option.requestKey, values);
+          @let error = validateOption(option, values[option.requestKey]);
           <p-inputNumber
             [ngModel]="values[option.requestKey]"
             (ngModelChange)="update(option.requestKey, $event)"
             mode="decimal"
             [minFractionDigits]="0"
-            [maxFractionDigits]="$any(option).integer ? 0 : 6"
+            [maxFractionDigits]="option.integer ? 0 : 6"
             [useGrouping]="false"
             [showClear]="true"
-            placeholder="backend default"
+            [ariaRequired]="required"
+            [invalid]="!!error"
+            [ariaDescribedBy]="error ? option.requestKey + '-error' : undefined"
+            [placeholder]="required ? 'Required' : (option.placeholder ?? 'Optional')"
           />
+          @if (error) {
+            <span class="field-error" [id]="option.requestKey + '-error'" role="alert">{{ error }}</span>
+          }
         }
       }
     </label>

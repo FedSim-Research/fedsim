@@ -14,6 +14,7 @@ import {
   defaultOptionValues,
   optionRequestFields,
   validateOption,
+  validateOptionValues,
 } from '../run-options';
 import { RunOptionsPanel } from '../run-options-panel/run-options-panel';
 
@@ -121,7 +122,7 @@ export class StartPopup implements OnInit, OnDestroy {
   }
 
   public nextFromHierfl(): void {
-    if (!this.isHierflIncluded() || this.seedSetError('hierfl')) {
+    if (!this.isHierflIncluded() || this.stepIncomplete('hierfl')) {
       return;
     }
     this.activeStep = 3;
@@ -157,13 +158,18 @@ export class StartPopup implements OnInit, OnDestroy {
       : 'Seeds must be non-negative integers separated by commas or spaces, e.g. 42, 43, 44.';
   }
 
+  public stepIncomplete(architecture: Architecture): boolean {
+    const values = architecture === 'hierfl' ? this.hierflSettings.options : this.spykerSettings.options;
+    return !!this.seedSetError(architecture) || validateOptionValues(architecture, values).length > 0;
+  }
+
   public onRun(): void {
     if (!this.selectedMode) {
       return;
     }
     const blocked =
-      (this.isHierflIncluded() && this.seedSetError('hierfl')) ||
-      (this.isSpykerIncluded() && this.seedSetError('spyker'));
+      (this.isHierflIncluded() && this.stepIncomplete('hierfl')) ||
+      (this.isSpykerIncluded() && this.stepIncomplete('spyker'));
     if (blocked) {
       return;
     }

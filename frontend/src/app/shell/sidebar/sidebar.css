@@ -170,7 +170,7 @@
 }
 
 .block {
-  border: 1px solid #ffffff;
+  border: 1px solid rgb(var(--fg-rgb) / 0.22);
   border-radius: var(--radius);
   padding: 10px;
   background: rgb(var(--fg-rgb) / 0.03);
@@ -309,7 +309,7 @@
 }
 
 .disclosure {
-  border: 1px solid #ffffff;
+  border: 1px solid rgb(var(--fg-rgb) / 0.22);
   border-radius: var(--radius);
   background: rgb(var(--fg-rgb) / 0.02);
   overflow: hidden;
@@ -637,7 +637,7 @@
 .drag {
   margin-top: 4px;
   border-radius: 10px;
-  border: 2px solid #ffffff;
+  border: 2px solid rgb(var(--fg-rgb) / 0.32);
   background: rgb(var(--fg-rgb) / 0.04);
   color: var(--text);
   padding: 10px;

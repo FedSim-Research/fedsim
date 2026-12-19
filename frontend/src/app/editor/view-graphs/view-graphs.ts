@@ -1,4 +1,4 @@
-import { Component, inject, Output, EventEmitter, OnInit, Input, OnChanges, SimpleChanges } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, Output, EventEmitter, OnInit, Input, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GraphApiService, GraphResponse } from '../../api/graph-api.service';
@@ -23,6 +23,7 @@ import { Architecture } from '../../domain/topology';
   providers: [MessageService],
 })
 export class ViewGraphsDialog implements OnInit, OnChanges {
+  private readonly cdr = inject(ChangeDetectorRef);
   private graphApiService = inject(GraphApiService);
   private messageService = inject(MessageService);
   private confirmationService = inject(ConfirmationService);
@@ -66,6 +67,7 @@ export class ViewGraphsDialog implements OnInit, OnChanges {
       });
     } finally {
       this.isLoading = false;
+      this.cdr.markForCheck();
     }
   }
 
@@ -153,9 +155,12 @@ export class ViewGraphsDialog implements OnInit, OnChanges {
         metadata: null,
       });
       this.graphs = [created, ...this.graphs];
-      this.selectedGraph = created;
-      this.editingGraphId = created.graph_id;
-      this.editingName = created.name ?? '';
+      if (created.architecture === this.selectedMode) {
+        this.selectedGraph = created;
+        this.editingGraphId = created.graph_id;
+        this.editingName = created.name ?? '';
+      }
+      this.cdr.markForCheck();
     } catch {
       this.messageService.add({
         severity: 'error',
@@ -200,6 +205,7 @@ export class ViewGraphsDialog implements OnInit, OnChanges {
       });
     } finally {
       this.editingGraphId = null;
+      this.cdr.markForCheck();
     }
   }
 
@@ -233,6 +239,7 @@ export class ViewGraphsDialog implements OnInit, OnChanges {
       if (this.editingGraphId === graph.graph_id) {
         this.editingGraphId = null;
       }
+      this.cdr.markForCheck();
     } catch {
       this.messageService.add({
         severity: 'error',
