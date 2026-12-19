@@ -191,9 +191,12 @@ def _ensure_simulation_runs_raw_logs_column() -> None:
 
 
 def init_db():
+    # Standalone simulations can start before the API imports the mapped classes.
+    from fedsim.persistence import models
+
     DB_DIR.mkdir(parents=True, exist_ok=True)
     _migrate_legacy_graph_schema()
-    Base.metadata.create_all(engine)
+    models.Base.metadata.create_all(engine)
     _ensure_simulation_runs_raw_logs_column()
 
 

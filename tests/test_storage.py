@@ -1,9 +1,26 @@
+import os
+import sqlite3
+import subprocess
+import sys
+
 from sqlalchemy import select
 
 from fedsim.persistence.models import EvaluationPoint
 from fedsim.services.evaluation_point_store import backfill_periodic_evaluations_from_log_file
 from fedsim.settings import checkpoint_path, data_dir, telemetry_log_path
 from fedsim.telemetry.logging import setup_telemetry_logger
+
+
+def test_standalone_initialization_registers_tables_without_api_imports(tmp_path):
+    # Test collection already imports the models, so use a clean interpreter.
+    subprocess.run(
+        [sys.executable, "-c", "from fedsim.persistence.database import init_db; init_db()"],
+        env={**os.environ, "FEDSIM_DATA_DIR": str(tmp_path)},
+        check=True,
+    )
+    with sqlite3.connect(tmp_path / "database" / "fedsim.db") as db:
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"graphs", "simulation_runs", "evaluation_points"} <= tables
 
 
 def test_run_telemetry_can_be_backfilled_once_on_windows_and_linux(database):
