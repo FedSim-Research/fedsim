@@ -1,5 +1,5 @@
 <div class="jobs-popup" [class.jobs-popup--open]="isOpen()">
-  <button class="jobs-toggle" type="button" (click)="toggle()" aria-label="Framework jobs anzeigen">
+  <button class="jobs-toggle" type="button" (click)="toggle()" [attr.aria-expanded]="isOpen()">
     <span>Active Runs</span>
     <span class="jobs-count">{{ activeRuns().length }}</span>
   </button>

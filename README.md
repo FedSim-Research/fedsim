@@ -29,8 +29,9 @@ cd fedsim
 docker compose up -d --build
 ```
 
-Open **[localhost:8088](http://localhost:8088)** and load a preset in the
-Graph Editor. Adjust client placement, bandwidth and link delays, then
+Open **[localhost:8088](http://localhost:8088)**. In the graph dialog, choose
+**Spyker**, select the **25/25/25/25** example and click **Load**.
+Adjust client placement, bandwidth and link delays, then
 start a [first simulation](docs/getting-started.md#run-a-first-simulation).
 Export metrics and logs from the dashboard. FedSim saves the
 [run definition and model checkpoints](docs/operations.md#runtime-state)

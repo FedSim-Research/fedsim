@@ -43,14 +43,17 @@ file in the repository root with `DEPLOY_HTTP_PORT=8090`.
 
 ## Run a first simulation
 
-1. In the **Graph Editor**, choose the architecture (*Hierarchical* or
-   *Spyker*). Load a predefined topology from the database or build your own
-   from the node library on the left.
+1. In **Load Graph from Database**, choose **Spyker**, select
+   **Spyker Paper - 4 Servers - 25/25/25/25** and click **Load**.
+   The four supplied graphs are under Spyker. For a hierarchical network,
+   switch to **HierFL** and create a graph using the node library.
+   The **Manage graphs** gear opens the dialog again.
 2. Adjust node settings (client count, compute factor, bandwidth) and link
    settings (latency, packet loss) directly on the canvas. Structural errors are
    reported while you edit.
-3. Press **Start simulation**, set the **Seed set** and the **Time limit (s)**
-   in virtual seconds, and submit the run.
+3. Click **Start simulation**, choose **Spyker** and click **Next**.
+   For one short run on the unchanged example, set **Seed set** to `42`
+   and **Time limit (s)** to `600`. Click **Start**.
 4. Switch to the **Dashboard** to follow the run's status and learning curves.
    Use **Export CSV** to download the results once the run has finished.
 
