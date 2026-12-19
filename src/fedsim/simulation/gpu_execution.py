@@ -267,7 +267,8 @@ class GpuExecutionWorker:
         )
 
     def ready(self) -> bool:
-        return True
+        # A GPU reservation in Ray does not guarantee a CUDA-enabled PyTorch build.
+        return self._device.type == "cuda"
 
     def _get_or_create_client(self, handle: ClientHandle) -> VirtualClient:
         key = (handle.execution_id, handle.client_id)
@@ -450,9 +451,8 @@ class GpuExecutionPool:
     async def ready(self) -> int:
         async with self._startup_lock:
             if not self._ready:
-                await self._worker.ready.remote()
-                self._ready = True
-        return 1
+                self._ready = await self._worker.ready.remote()
+        return int(self._ready)
 
     async def call(self, actor, method, args, kwargs):
         async with self._lock:
@@ -494,16 +494,22 @@ def get_gpu_execution_pool(gpu_budget: float | None = None):
                 worker_gpus
             )
         try:
-            ray.get(pool.ready.remote(), timeout=_STARTUP_TIMEOUT)
-        except ray.exceptions.GetTimeoutError as exc:
+            if not ray.get(pool.ready.remote(), timeout=_STARTUP_TIMEOUT):
+                raise RuntimeError(
+                    "fedsim_gpu_workers_unavailable: Ray assigned a GPU but the worker "
+                    "cannot use CUDA. Check the driver and PyTorch installation."
+                )
+        except (ray.exceptions.RayError, RuntimeError) as exc:
             try:
                 ray.get(pool.close.remote(), timeout=5)
             except ray.exceptions.RayError:
-                _logger.exception("Could not close GPU worker after startup timeout")
+                _logger.exception("Could not close GPU worker after startup failure")
             try:
                 ray.kill(pool, no_restart=True)
             except ray.exceptions.RayError:
-                _logger.exception("Could not terminate GPU pool after startup timeout")
+                _logger.exception("Could not terminate GPU pool after startup failure")
+            if not isinstance(exc, ray.exceptions.GetTimeoutError):
+                raise
             raise RuntimeError(
                 "fedsim_gpu_workers_unavailable: GPU worker could not start within "
                 f"{_STARTUP_TIMEOUT} seconds; check the cluster's free GPU capacity"

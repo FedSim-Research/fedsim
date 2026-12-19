@@ -17,9 +17,11 @@ docker compose down
 | Ray | [localhost:8088/ray/](http://localhost:8088/ray/) |
 | Prometheus | [localhost:8088/prometheus/](http://localhost:8088/prometheus/) |
 
-The HTTP listener binds to localhost. Grafana allows anonymous access to support
-embedded dashboards. This configuration is intended for a local research
-workstation; configure authentication before exposing it to other machines.
+The HTTP listener binds to `127.0.0.1`. The bundled Grafana configuration
+grants anonymous users the Admin role and uses the default admin password.
+Keep this stack on a trusted local workstation. Before exposing any services
+to other machines, restrict access to the proxy, disable anonymous admin
+access and configure authentication for the application and monitoring tools.
 
 Set `DEPLOY_HTTP_PORT=8090` in a root `.env` file to change the HTTP port.
 Compose sets Uvicorn's `UVICORN_ROOT_PATH=/api` for the reverse-proxy prefix.
@@ -113,6 +115,8 @@ backend, a positive **GPU budget** requests GPU training and periodic evaluation
 in either engine. A missing or zero budget selects CPU workers. FedSim caps the
 budget at the free GPU capacity reported by Ray and falls back to CPU workers
 if the effective budget is at most 0.001.
+If Ray assigns a GPU but the worker cannot use CUDA, startup fails with
+`fedsim_gpu_workers_unavailable`. Check the driver and the worker's PyTorch build.
 
 The shared GPU worker reserves one logical CPU and up to half a GPU. Each
 active periodic evaluator can reserve up to 0.1 GPU. These fractions control

@@ -164,6 +164,7 @@ def test_gpu_worker_call_batch_deduplicates_shared_refs_and_releases_clients(mon
     monkeypatch.setattr(ray, "put", lambda arrays: [arr.copy() for arr in arrays])
 
     worker = GpuExecutionWorker.__ray_metadata__.modified_class(max_batch_clients=2)
+    assert not worker.ready()
     initial_weights = [v.detach().cpu().numpy().copy() for v in Net(seed=42).state_dict().values()]
     handles = [
         ClientHandle(
@@ -406,6 +407,18 @@ def test_gpu_worker_and_evaluator_fit_the_budget(
     factory.return_value.remote.assert_called_once_with(worker)
     assert pool is factory.return_value.remote.return_value
     assert options == {"num_gpus": evaluator}
+
+
+def test_gpu_reservation_without_cuda_fails_and_releases_pool(monkeypatch):
+    pool = Mock()
+    monkeypatch.setattr(ray, "get_actor", Mock(return_value=pool))
+    monkeypatch.setattr(ray, "get", Mock(side_effect=[0, None]))
+    kill = Mock()
+    monkeypatch.setattr(ray, "kill", kill)
+    with pytest.raises(RuntimeError, match="cannot use CUDA"):
+        gpu_execution.get_gpu_execution_pool(1.0)
+    pool.close.remote.assert_called_once_with()
+    kill.assert_called_once_with(pool, no_restart=True)
 
 
 @pytest.mark.parametrize("mode, budget", [("auto", None), ("auto", 0.0), ("cpu", 1.0)])

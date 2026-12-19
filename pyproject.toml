@@ -38,7 +38,8 @@ packages = ["src/fedsim"]
 
 [tool.hatch.build.targets.sdist]
 include = [
-    "src/fedsim", "tests", "docs", "experiments", "pyproject.toml", "uv.lock", ".python-version",
+    "src/fedsim", "tests", "docs", "experiments", "notebooks/colab_gpu_benchmark.ipynb",
+    "pyproject.toml", "uv.lock", ".python-version",
     "README.md", "CITATION.cff", "LICENSE", "THIRD_PARTY_NOTICES.md",
 ]
 
