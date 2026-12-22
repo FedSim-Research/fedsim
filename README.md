@@ -55,7 +55,7 @@ at a fixed server learning rate. All five seeds improved.
 
 After 300 virtual seconds the asynchronous models averaged **4.75 percentage
 points above HierFL**. HierFL needed 520 virtual seconds to receive the same
-73,400 client updates. At that point it led by **3.47 percentage points**.
+73,400 client updates. At that point it led by **3.48 percentage points**.
 
 <p align="center">
   <img src="docs/assets/staleness-placement.png" width="440" alt="Test accuracy over virtual time for balanced and concentrated placement: relative staleness clearly above reciprocal staleness, and above HierFL at 300 seconds under concentrated placement.">
