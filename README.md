@@ -3,6 +3,7 @@
 [![Checks](https://github.com/FedSim-Research/fedsim/actions/workflows/checks.yml/badge.svg)](https://github.com/FedSim-Research/fedsim/actions/workflows/checks.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12–3.14](https://img.shields.io/badge/python-3.12%E2%80%933.14-blue.svg)](docs/development.md)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.37848-b31b1b.svg)](https://arxiv.org/abs/2612.37848)
 [![Preprint](https://img.shields.io/badge/Preprint-10.5281%2Fzenodo.24502689-blue)](https://doi.org/10.5281/zenodo.24502689)
 
 FedSim simulates **federated learning across geographically distributed servers**.
@@ -13,6 +14,7 @@ The simulator calculates how long computation and communication take in
 virtual time.
 
 [Get started](#quick-start) · [Research result](#key-result) ·
+[arXiv](https://arxiv.org/abs/2612.37848) ·
 [Preprint](https://doi.org/10.5281/zenodo.24502689) ·
 [Experiment data](https://doi.org/10.5281/zenodo.24245352) ·
 [Documentation](#documentation)
@@ -81,6 +83,7 @@ workload and available resources.
 
 | Deposit | DOI |
 | --- | --- |
+| arXiv | [10.48550/arXiv.2612.37848](https://doi.org/10.48550/arXiv.2612.37848) |
 | Preprint | [10.5281/zenodo.24502689](https://doi.org/10.5281/zenodo.24502689) |
 | Experiment artifacts | [10.5281/zenodo.24245352](https://doi.org/10.5281/zenodo.24245352) |
 

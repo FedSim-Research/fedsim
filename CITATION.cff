@@ -25,6 +25,10 @@ preferred-citation:
   type: article
   title: "FedSim: Topology-Aware Simulation of Geo-Distributed Federated Learning"
   doi: "10.5281/zenodo.24502689"
+  identifiers:
+    - type: doi
+      value: "10.48550/arXiv.2612.37848"
+      description: "arXiv preprint"
   authors:
     - family-names: Altunkapan
       given-names: Deniz
