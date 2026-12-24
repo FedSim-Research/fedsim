@@ -4,7 +4,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12–3.14](https://img.shields.io/badge/python-3.12%E2%80%933.14-blue.svg)](docs/development.md)
 [![arXiv](https://img.shields.io/badge/arXiv-2612.37848-b31b1b.svg)](https://arxiv.org/abs/2612.37848)
-[![Preprint](https://img.shields.io/badge/Preprint-10.5281%2Fzenodo.24502689-blue)](https://doi.org/10.5281/zenodo.24502689)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24502689-blue)](https://doi.org/10.5281/zenodo.24502689)
 
 FedSim simulates **federated learning across geographically distributed servers**.
 Draw a network, assign clients to servers and compare hierarchical training
@@ -14,8 +14,8 @@ The simulator calculates how long computation and communication take in
 virtual time.
 
 [Get started](#quick-start) · [Research result](#key-result) ·
-[arXiv](https://arxiv.org/abs/2612.37848) ·
-[Preprint](https://doi.org/10.5281/zenodo.24502689) ·
+[Paper on arXiv](https://arxiv.org/abs/2612.37848) ·
+[Paper on Zenodo](https://doi.org/10.5281/zenodo.24502689) ·
 [Experiment data](https://doi.org/10.5281/zenodo.24245352) ·
 [Documentation](#documentation)
 
@@ -63,10 +63,16 @@ points above HierFL**. HierFL needed 520 virtual seconds to receive the same
   <img src="docs/assets/staleness-placement.png" width="440" alt="Test accuracy over virtual time for balanced and concentrated placement: relative staleness clearly above reciprocal staleness, and above HierFL at 300 seconds under concentrated placement.">
 </p>
 
-The [preprint](https://doi.org/10.5281/zenodo.24502689) also reports functional
-tests with up to 2,000 hierarchical and 1,000 asynchronous clients. These
-counts describe the tested configurations. Memory use depends on the
-workload and available resources.
+The [paper](https://arxiv.org/abs/2612.37848) also includes an exploratory
+four-region study with three classes per client. Lowering the server learning
+rate raised accuracy in the region that served 70% of the clients and reduced it
+in the other three. Over three seeds, the mean gain was **5.45 percentage
+points** when weighted by clients, but only **0.39** when every server counted
+equally.
+
+Functional tests covered up to 2,000 hierarchical and 1,000 asynchronous
+clients. These counts describe the tested configurations. Memory use depends on
+the workload and available resources.
 
 ## Documentation
 
@@ -81,20 +87,36 @@ workload and available resources.
 
 ## Paper and citation
 
-| Deposit | DOI |
+| Resource | DOI |
 | --- | --- |
-| arXiv | [10.48550/arXiv.2612.37848](https://doi.org/10.48550/arXiv.2612.37848) |
-| Preprint | [10.5281/zenodo.24502689](https://doi.org/10.5281/zenodo.24502689) |
+| Paper (arXiv) | [10.48550/arXiv.2612.37848](https://doi.org/10.48550/arXiv.2612.37848) |
+| Paper (Zenodo) | [10.5281/zenodo.24502689](https://doi.org/10.5281/zenodo.24502689) |
 | Experiment artifacts | [10.5281/zenodo.24245352](https://doi.org/10.5281/zenodo.24245352) |
 
-To reproduce the published figures, start with `00_README.md` in the
-artifact deposit. It describes the archived source snapshots, configurations,
-traces, checkpoints and analysis scripts. The maintained simulator includes
-changes made after the study, including GPU batching and scheduler lookahead.
+If you use FedSim in your research, please cite the paper:
 
-Use [CITATION.cff](CITATION.cff) for author information and the preferred
-paper citation. For new experiments, also record the simulator commit,
-execution settings and hardware as described in the
+```bibtex
+@misc{altunkapan2026fedsim,
+  title         = {{FedSim}: Topology-Aware Simulation of Geo-Distributed Federated Learning},
+  author        = {Altunkapan, Deniz and Peresunchak, Maximilian and Tsigos, Viorel and Reng, Nico and Aidam, Silas},
+  year          = {2026},
+  eprint        = {2612.37848},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.DC},
+  url           = {https://arxiv.org/abs/2612.37848}
+}
+```
+
+To reproduce the controlled studies, start with `00_README.md` in the
+artifact deposit. It describes the archived source snapshots, configurations,
+traces, checkpoints and analysis scripts. Data for the four-region study and
+the CPU/GPU benchmark are ancillary files of the arXiv version. The maintained
+simulator includes changes made after the controlled studies, including GPU
+batching and scheduler lookahead.
+
+[CITATION.cff](CITATION.cff) provides the citation metadata in machine-readable
+form. For new experiments, also record the simulator commit, execution settings
+and hardware as described in the
 [reproducibility guide](docs/reproducibility.md#recording-new-experiments).
 
 ## License
